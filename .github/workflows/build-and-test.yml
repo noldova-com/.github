@@ -311,8 +311,18 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.targets || needs.versions.outputs.targets) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || github.workspace }}
     steps:
+      - name: Move the checkout, npm's temporary files and its cache off the system disk
+        uses: noldova-com/.github/.github/actions/dev-drive@c004e02e9bc8e74eb413bb4daf9e68e41efec292 # v2.53.0
+        with:
+          path: ${{ matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || '' }}
+
       - name: Check out the revision
+        if: ${{ !(matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 != '') }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -322,29 +332,6 @@ jobs:
         with:
           node-version: ${{ needs.versions.outputs.node-version }}
           package-manager-cache: false
-
-      - &npm-off-system-disk
-        name: Move npm's temporary files and cache off the system disk
-        if: runner.os == 'Windows' && runner.environment == 'github-hosted'
-        env:
-          MSYS_NO_PATHCONV: '1'
-        run: |
-          set -euo pipefail
-          if [ "$RUNNER_ARCH" = X64 ]; then
-            root="$RUNNER_TEMP"
-          else
-            vhd="$RUNNER_TEMP\dev-drive.vhdx"
-            script="$RUNNER_TEMP\dev-drive.txt"
-            printf '%s\r\n' "create vdisk file=\"$vhd\" maximum=20480 type=expandable" "select vdisk file=\"$vhd\"" 'attach vdisk' 'convert gpt' 'create partition primary' 'assign letter=R' > "$script"
-            diskpart /s "$script"
-            echo Y | format.com R: /DevDrv /Q /V:DevDrive /Y
-            fsutil devdrv query R:
-            root='R:'
-          fi
-          tmp="$root\tmp"
-          cache="$root\npm-cache"
-          mkdir -p "$tmp" "$cache"
-          printf '%s\n' "TEMP=$tmp" "TMP=$tmp" "npm_config_cache=$cache" >> "$GITHUB_ENV"
 
       - &browser-folder
         name: Choose the folder and cache key of Playwright's browsers
@@ -439,7 +426,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: part-${{ matrix.target }}-${{ matrix.part }}
-          path: ${{ inputs.shard-outputs }}
+          path: ${{ format('{0}/{1}', matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || github.workspace, inputs.shard-outputs) }}
           if-no-files-found: error
           include-hidden-files: true
           overwrite: true
@@ -474,7 +461,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: part-${{ matrix.target }}-${{ matrix.part }}
-          path: ${{ inputs.shard-outputs }}
+          path: ${{ format('{0}/{1}', matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || github.workspace, inputs.shard-outputs) }}
           if-no-files-found: error
           include-hidden-files: true
           overwrite: true
@@ -499,6 +486,7 @@ jobs:
 
       - name: Report the temporary folder's drive after a failure
         if: failure() && runner.os == 'Windows' && runner.environment == 'github-hosted'
+        working-directory: ${{ runner.temp }}
         timeout-minutes: 2
         env:
           MSYS_NO_PATHCONV: '1'
@@ -528,6 +516,7 @@ jobs:
 
       - name: Report the temporary folder's volume and a write's Windows error after a failure
         if: failure() && runner.os == 'Windows' && runner.environment == 'github-hosted'
+        working-directory: ${{ runner.temp }}
         timeout-minutes: 1
         shell: pwsh
         run: |
@@ -645,6 +634,9 @@ jobs:
       - name: Note when the job started
         run: echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
+      - name: Move npm's temporary files and its cache off the system disk
+        uses: noldova-com/.github/.github/actions/dev-drive@c004e02e9bc8e74eb413bb4daf9e68e41efec292 # v2.53.0
+
       - name: Check out the revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -655,8 +647,6 @@ jobs:
         with:
           node-version: ${{ needs.versions.outputs.node-version }}
           package-manager-cache: false
-
-      - *npm-off-system-disk
 
       - *browser-folder
 
