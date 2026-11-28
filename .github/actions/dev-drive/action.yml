@@ -1,0 +1,81 @@
+name: Move the checkout, npm's temporary files and its cache off the system disk
+description: >-
+  On GitHub's Windows runners, keeps what npm ci writes off the system disk C:, before the checkout.
+  On Windows x64, whose checkout is already on D:, it moves TEMP, TMP and npm's cache to the runner's temporary folder there.
+  On Windows arm64, it makes a Dev Drive R:, puts TEMP, TMP and npm's cache on it, and with path, clones the revision onto it.
+  It ends by printing the free space on C: and on the drive that holds TEMP and npm's cache.
+  Elsewhere, and on a self-hosted runner, it does nothing.
+inputs:
+  path:
+    description: >-
+      On a GitHub-hosted Windows arm64 runner, the folder on R: to clone the revision into, such as R:\checkout, which the job's steps then run in;
+      empty to clone nothing, and refused anywhere else, where the job checks out with actions/checkout
+    required: false
+    default: ''
+  ref:
+    description: The commit, branch or tag to clone; the run's commit by default
+    required: false
+    default: ${{ github.sha }}
+  token:
+    description: The token the clone fetches with, kept in no file, URL or command line
+    required: false
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - name: Refuse a clone where no Dev Drive is made
+      if: inputs.path != '' && (runner.os != 'Windows' || runner.arch != 'ARM64' || runner.environment != 'github-hosted')
+      shell: bash
+      env:
+        CLONE_PATH: ${{ inputs.path }}
+      run: |
+        echo "::error::The Dev Drive step clones into $CLONE_PATH only on a GitHub-hosted Windows arm64 runner; this job runs on $RUNNER_OS $RUNNER_ARCH, $RUNNER_ENVIRONMENT, so it checks out with actions/checkout and passes no path."
+        exit 1
+
+    - name: Move npm's temporary files and its cache off the system disk
+      if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        MSYS_NO_PATHCONV: '1'
+      run: |
+        set -euo pipefail
+        if [ "$RUNNER_ARCH" = X64 ]; then
+          root="$RUNNER_TEMP"
+        else
+          vhd="$RUNNER_TEMP\dev-drive.vhdx"
+          script="$RUNNER_TEMP\dev-drive.txt"
+          printf '%s\r\n' "create vdisk file=\"$vhd\" maximum=40960 type=expandable" "select vdisk file=\"$vhd\"" 'attach vdisk' 'convert gpt' 'create partition primary' 'assign letter=R' > "$script"
+          diskpart /s "$script"
+          echo Y | format.com R: /DevDrv /Q /V:DevDrive /Y
+          fsutil devdrv query R:
+          root='R:'
+        fi
+        tmp="$root\tmp"
+        cache="$root\npm-cache"
+        mkdir -p "$tmp" "$cache"
+        printf '%s\n' "TEMP=$tmp" "TMP=$tmp" "npm_config_cache=$cache" >> "$GITHUB_ENV"
+        for drive in C: "${root:0:2}"; do
+          echo "Free space on $drive"
+          fsutil volume diskfree "$drive" || echo "The free space of $drive could not be read."
+        done
+
+    - name: Clone the revision onto the Dev Drive
+      if: inputs.path != ''
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        MSYS_NO_PATHCONV: '1'
+        CLONE_PATH: ${{ inputs.path }}
+        REF: ${{ inputs.ref }}
+        TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+        echo "::add-mask::$auth"
+        git init -q "$CLONE_PATH"
+        git -C "$CLONE_PATH" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+        GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+          git -C "$CLONE_PATH" fetch -q --depth 1 --no-tags origin "$REF"
+        git -C "$CLONE_PATH" checkout -q --detach FETCH_HEAD
+        git -C "$CLONE_PATH" log -1 --format=%H
