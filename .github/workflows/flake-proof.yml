@@ -191,29 +191,20 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: ${{ matrix.target == 'windows-arm64' && 'R:\checkout' || github.workspace }}
+        working-directory: ${{ matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || github.workspace }}
     steps:
       - name: Note when the job started
         working-directory: ${{ runner.temp }}
         run: echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Move the checkout, npm's temporary files and its cache off the system disk
-        uses: noldova-com/.github/.github/actions/dev-drive@7caa4cfdbece8293bc64b5ea1ae0a1ddeed58f62
-
-      - name: Check out the tested revision on the Dev Drive
-        if: matrix.target == 'windows-arm64'
-        working-directory: ${{ runner.temp }}
-        env:
-          REF: ${{ inputs.ref || github.sha }}
-        run: |
-          git init -q R:/checkout
-          git -C R:/checkout remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git -C R:/checkout fetch -q --depth 1 --no-tags origin "$REF"
-          git -C R:/checkout checkout -q --detach FETCH_HEAD
-          git -C R:/checkout log -1 --format=%H
+        uses: noldova-com/.github/.github/actions/dev-drive@4510eafeea166b924e3f72bb057ad65fd7acd6a5
+        with:
+          path: ${{ matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || '' }}
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Check out the tested revision
-        if: matrix.target != 'windows-arm64'
+        if: ${{ !(matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 != '') }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
@@ -711,7 +702,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flake-proof-${{ matrix.target }}-${{ matrix.job }}-${{ github.run_attempt }}
-          path: ${{ matrix.target == 'windows-arm64' && 'R:/checkout/_build/flake-proof/' || '_build/flake-proof/' }}
+          path: ${{ format('{0}/_build/flake-proof/', matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || github.workspace) }}
           include-hidden-files: true
           retention-days: ${{ needs.versions.outputs.retention-days }}
           if-no-files-found: ignore

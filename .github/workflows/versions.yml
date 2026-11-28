@@ -92,6 +92,9 @@ on:
       runs-on-windows-arm64:
         description: The Windows arm64 runner, as the JSON runs-on takes; empty when there is none
         value: ${{ jobs.versions.outputs.runs-on-windows-arm64 }}
+      checkout-windows-arm64:
+        description: The folder the Windows arm64 jobs clone into and run their steps in, R:\checkout, when their runner is one GitHub hosts, which the Dev Drive step makes R: on; empty for a self-hosted runner, which checks out in its workspace
+        value: ${{ jobs.versions.outputs.checkout-windows-arm64 }}
       runs-on-macos-x64:
         description: The macOS x64 runner, as the JSON runs-on takes; empty when there is none
         value: ${{ jobs.versions.outputs.runs-on-macos-x64 }}
@@ -140,6 +143,7 @@ jobs:
       runs-on-linux-arm64: ${{ steps.versions.outputs.runs-on-linux-arm64 }}
       runs-on-windows-x64: ${{ steps.versions.outputs.runs-on-windows-x64 }}
       runs-on-windows-arm64: ${{ steps.versions.outputs.runs-on-windows-arm64 }}
+      checkout-windows-arm64: ${{ steps.versions.outputs.checkout-windows-arm64 }}
       runs-on-macos-x64: ${{ steps.versions.outputs.runs-on-macos-x64 }}
       runs-on-macos-arm64: ${{ steps.versions.outputs.runs-on-macos-arm64 }}
       targets: ${{ steps.versions.outputs.targets }}
@@ -224,6 +228,12 @@ jobs:
             printf 'runs-on-%s=%s\n' "$target" "$runner" >> "$GITHUB_OUTPUT"
             echo "$target: ${runner:-none}"
           done
+          if [[ "${chosen[windows-arm64]}" =~ ^\"windows-[a-z0-9.-]+\"$ ]]; then
+            printf '%s\n' 'checkout-windows-arm64=R:\checkout' >> "$GITHUB_OUTPUT"
+            echo "windows-arm64 clones onto the Dev Drive, R:\\checkout."
+          else
+            echo 'checkout-windows-arm64=' >> "$GITHUB_OUTPUT"
+          fi
           read -ra wanted <<< "$TARGETS"
           declare -A listed
           entries=()
