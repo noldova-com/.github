@@ -198,7 +198,7 @@ jobs:
         run: echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Move the checkout, npm's temporary files and its cache off the system disk
-        uses: noldova-com/.github/.github/actions/dev-drive@a446b52a425e22ba6b77adf719a60471eb062ca3
+        uses: noldova-com/.github/.github/actions/dev-drive@c004e02e9bc8e74eb413bb4daf9e68e41efec292 # v2.53.0
         with:
           path: ${{ matrix.target == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || '' }}
           ref: ${{ inputs.ref || github.sha }}
