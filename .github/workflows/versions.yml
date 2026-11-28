@@ -93,7 +93,7 @@ on:
         description: The Windows arm64 runner, as the JSON runs-on takes; empty when there is none
         value: ${{ jobs.versions.outputs.runs-on-windows-arm64 }}
       checkout-windows-arm64:
-        description: The folder the Windows arm64 jobs clone into and run their steps in, R:\checkout, when their runner is one GitHub hosts, which the Dev Drive step makes R: on; empty for a self-hosted runner, which checks out in its workspace
+        description: "The folder the Windows arm64 jobs clone into and run their steps in, R:\\checkout, when their runner is one GitHub hosts, where the Dev Drive step makes the drive R:; empty for a self-hosted runner, which checks out in its workspace"
         value: ${{ jobs.versions.outputs.checkout-windows-arm64 }}
       runs-on-macos-x64:
         description: The macOS x64 runner, as the JSON runs-on takes; empty when there is none
