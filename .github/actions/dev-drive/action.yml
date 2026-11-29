@@ -2,7 +2,7 @@ name: Move the checkout, npm's temporary files and its cache off the system disk
 description: >-
   On GitHub's Windows runners, keeps what npm ci writes off the system disk C:, before the checkout.
   On Windows x64, whose checkout is already on D:, it moves TEMP, TMP and npm's cache to the runner's temporary folder there.
-  On Windows arm64, it makes a Dev Drive R:, puts TEMP, TMP and npm's cache on it, and with path, clones the revision onto it.
+  On Windows arm64, it makes a Dev Drive R: with no antivirus filter attached, puts TEMP, TMP and npm's cache on it, and with path, clones the revision onto it.
   It ends by printing the free space on C: and on the drive that holds TEMP and npm's cache.
   Elsewhere, and on a self-hosted runner, it does nothing.
 inputs:
@@ -46,6 +46,7 @@ runs:
           vhd="$RUNNER_TEMP\dev-drive.vhdx"
           script="$RUNNER_TEMP\dev-drive.txt"
           printf '%s\r\n' "create vdisk file=\"$vhd\" maximum=40960 type=expandable" "select vdisk file=\"$vhd\"" 'attach vdisk' 'convert gpt' 'create partition primary' 'assign letter=R' > "$script"
+          fsutil devdrv enable /disallowAv
           diskpart /s "$script"
           echo Y | format.com R: /DevDrv /Q /V:DevDrive /Y
           fsutil devdrv query R:
