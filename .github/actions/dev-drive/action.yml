@@ -25,7 +25,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Refuse a clone where no D: is made
+    - name: "Refuse a clone where no D: is made"
       if: inputs.path != '' && (runner.os != 'Windows' || runner.arch != 'ARM64' || runner.environment != 'github-hosted')
       shell: bash
       env:
