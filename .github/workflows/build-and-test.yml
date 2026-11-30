@@ -372,6 +372,10 @@ jobs:
           path: ${{ steps.browser.outputs.folder }}
           key: ${{ steps.browser.outputs.key }}
 
+      - name: Note when the gate started
+        if: inputs.test-times && matrix.target == 'linux-x64' && !matrix.build-only
+        run: echo "GATE_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Build the packages
         env:
           SHARD: ${{ matrix.parts > 1 && format('--shard={0}/{1}', matrix.part, matrix.parts) || '' }}
@@ -433,6 +437,13 @@ jobs:
             echo "The test times are checked only on GitHub's hosted ubuntu-24.04 runner, where the budgets are measured, and this job runs elsewhere, so the check is skipped."
             exit 0
           fi
+          gate=$(( $(date +%s) - GATE_STARTED ))
+          limit=$(( 300 * NOLDOVA_TIMING_LIMIT_FACTOR ))
+          if [ "$gate" -gt "$limit" ]; then
+            echo "::error::The gate (build, checks and unit tests) took $gate s, over its limit of $limit s, twice its 5-minute budget."
+            exit 1
+          fi
+          echo "The gate (build, checks and unit tests) took $gate s, within its limit of $limit s, twice its 5-minute budget."
           npm run test:timing
 
       - name: Keep the part's outputs
