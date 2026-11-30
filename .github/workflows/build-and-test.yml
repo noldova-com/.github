@@ -392,8 +392,12 @@ jobs:
         run: npm run build
 
       - name: Install the pipelines tool
+        timeout-minutes: 12
         env:
           NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/pipelines-tool.npmrc
+          npm_config_fetch_retries: '5'
+          npm_config_fetch_retry_mintimeout: '20000'
+          npm_config_fetch_retry_maxtimeout: '120000'
           TOOL_FROM_SOURCE: ${{ inputs.tool-from-source }}
         run: |
           shopt -s failglob
@@ -613,8 +617,12 @@ jobs:
         run: npm run build
 
       - name: Install the pipelines tool
+        timeout-minutes: 12
         env:
           NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/pipelines-tool.npmrc
+          npm_config_fetch_retries: '5'
+          npm_config_fetch_retry_mintimeout: '20000'
+          npm_config_fetch_retry_maxtimeout: '120000'
           TOOL_FROM_SOURCE: ${{ inputs.tool-from-source }}
         run: |
           shopt -s failglob
@@ -716,8 +724,12 @@ jobs:
         run: npm run build
 
       - name: Install the pipelines tool
+        timeout-minutes: 12
         env:
           NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/pipelines-tool.npmrc
+          npm_config_fetch_retries: '5'
+          npm_config_fetch_retry_mintimeout: '20000'
+          npm_config_fetch_retry_maxtimeout: '120000'
           TOOL_FROM_SOURCE: ${{ inputs.tool-from-source }}
         run: |
           shopt -s failglob
