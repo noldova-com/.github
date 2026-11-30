@@ -2,13 +2,15 @@ name: Move the checkout, npm's temporary files and its cache off the system disk
 description: >-
   On GitHub's Windows runners, keeps what npm ci writes off the system disk C:, before the checkout.
   On Windows x64, whose checkout is already on D:, it moves TEMP, TMP and npm's cache to the runner's temporary folder there.
-  On Windows arm64, it makes a Dev Drive R: with no antivirus filter attached, puts TEMP, TMP and npm's cache on it, and with path, clones the revision onto it.
+  On Windows arm64, it makes D:, puts TEMP, TMP and npm's cache on it, and with path, clones the revision onto it.
+  D: is the runner's local NVMe disk, formatted NTFS, which the runner image's Microsoft Defender exclusion of D:\ covers;
+  on a runner without that disk, D: is a Dev Drive with no antivirus filter attached, in a virtual disk on C:.
   It ends by printing the free space on C: and on the drive that holds TEMP and npm's cache.
   Elsewhere, and on a self-hosted runner, it does nothing.
 inputs:
   path:
     description: >-
-      On a GitHub-hosted Windows arm64 runner, the folder on R: to clone the revision into, such as R:\checkout, which the job's steps then run in;
+      On a GitHub-hosted Windows arm64 runner, the folder on D: to clone the revision into, such as D:\checkout, which the job's steps then run in;
       empty to clone nothing, and refused anywhere else, where the job checks out with actions/checkout
     required: false
     default: ''
@@ -23,13 +25,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Refuse a clone where no Dev Drive is made
+    - name: Refuse a clone where no D: is made
       if: inputs.path != '' && (runner.os != 'Windows' || runner.arch != 'ARM64' || runner.environment != 'github-hosted')
       shell: bash
       env:
         CLONE_PATH: ${{ inputs.path }}
       run: |
-        echo "::error::The Dev Drive step clones into $CLONE_PATH only on a GitHub-hosted Windows arm64 runner; this job runs on $RUNNER_OS $RUNNER_ARCH, $RUNNER_ENVIRONMENT, so it checks out with actions/checkout and passes no path."
+        echo "::error::The dev-drive step clones into $CLONE_PATH only on a GitHub-hosted Windows arm64 runner; this job runs on $RUNNER_OS $RUNNER_ARCH, $RUNNER_ENVIRONMENT, so it checks out with actions/checkout and passes no path."
         exit 1
 
     - name: Move npm's temporary files and its cache off the system disk
@@ -43,14 +45,30 @@ runs:
         if [ "$RUNNER_ARCH" = X64 ]; then
           root="$RUNNER_TEMP"
         else
-          vhd="$RUNNER_TEMP\dev-drive.vhdx"
-          script="$RUNNER_TEMP\dev-drive.txt"
-          printf '%s\r\n' "create vdisk file=\"$vhd\" maximum=40960 type=expandable" "select vdisk file=\"$vhd\"" 'attach vdisk' 'convert gpt' 'create partition primary' 'assign letter=R' > "$script"
-          fsutil devdrv enable /disallowAv
-          diskpart /s "$script"
-          echo Y | format.com R: /DevDrv /Q /V:DevDrive /Y
-          fsutil devdrv query R:
-          root='R:'
+          made=0
+          pwsh -NoProfile -Command '
+            $disk = Get-Disk | Where-Object { $_.BusType -eq "NVMe" -and $_.PartitionStyle -eq "RAW" } | Select-Object -First 1
+            if (-not $disk) { exit 3 }
+            Initialize-Disk -Number $disk.Number -PartitionStyle GPT
+            New-Partition -DiskNumber $disk.Number -UseMaximumSize -DriveLetter D | Out-Null
+            Format-Volume -DriveLetter D -FileSystem NTFS -Force | Out-Null' || made=$?
+          if [ "$made" = 0 ]; then
+            echo "D: is NTFS on the runner's local NVMe disk. Microsoft Defender excludes these paths:"
+            pwsh -NoProfile -Command '(Get-MpPreference).ExclusionPath'
+          elif [ "$made" = 3 ]; then
+            echo "The runner has no raw NVMe disk, so D: is a Dev Drive in a virtual disk on C:."
+            vhd="$RUNNER_TEMP\dev-drive.vhdx"
+            script="$RUNNER_TEMP\dev-drive.txt"
+            printf '%s\r\n' "create vdisk file=\"$vhd\" maximum=40960 type=expandable" "select vdisk file=\"$vhd\"" 'attach vdisk' 'convert gpt' 'create partition primary' 'assign letter=D' > "$script"
+            fsutil devdrv enable /disallowAv
+            diskpart /s "$script"
+            echo Y | format.com D: /DevDrv /Q /V:DevDrive /Y
+            fsutil devdrv query D:
+          else
+            echo "::error::Making D: on the runner's local NVMe disk failed with exit code $made."
+            exit 1
+          fi
+          root='D:'
         fi
         tmp="$root\tmp"
         cache="$root\npm-cache"
