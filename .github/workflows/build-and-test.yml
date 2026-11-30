@@ -42,7 +42,7 @@ on:
         type: string
         default: ''
       test-times:
-        description: Whether the Linux x64 job, once its tests pass, runs the repository's npm run test:timing with NOLDOVA_TIMING_LIMIT_FACTOR=2, which judges the times those tests just recorded and fails a file over twice its budget; only on GitHub's hosted ubuntu-24.04 runner, where the budgets are measured, and skipped, saying so, on any other
+        description: Whether the Linux x64 job, once its tests pass, fails a gate over twice its 5 minutes, and a Test times job, on the Linux x64 runner after the build, runs the repository's npm run test:timing with NOLDOVA_TIMING_LIMIT_FACTOR=2, which runs the tests three times without coverage and fails a file whose median time is over twice its budget; both only on GitHub's hosted ubuntu-24.04 runner, where the budgets are measured, and skipped, saying so, on any other
         type: boolean
         default: false
       unprivileged-user-namespaces:
@@ -135,7 +135,7 @@ jobs:
   plan:
     name: Plan the parts
     needs: versions
-    if: inputs.shards != '' || inputs.separate-test != '' || inputs.shard-outputs != '' || inputs.separate-test-report != '' || inputs.end-to-end-shards != '' || inputs.end-to-end-targets != 'linux-x64' || inputs.test-targets != ''
+    if: inputs.shards != '' || inputs.separate-test != '' || inputs.shard-outputs != '' || inputs.separate-test-report != '' || inputs.end-to-end-shards != '' || inputs.end-to-end-targets != 'linux-x64' || inputs.test-targets != '' || inputs.test-times
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
     timeout-minutes: 5
     permissions: {}
@@ -157,6 +157,7 @@ jobs:
           END_TO_END_SHARDS: ${{ inputs.end-to-end-shards }}
           END_TO_END_TARGETS: ${{ inputs.end-to-end-targets }}
           TEST_TARGETS: ${{ inputs.test-targets }}
+          TEST_TIMES: ${{ inputs.test-times }}
         run: |
           set -euo pipefail
           if [ -n "$SEPARATE_TEST" ] && [[ ! "$SEPARATE_TEST" =~ ^[a-z][a-z0-9-]*$ ]]; then
@@ -246,6 +247,15 @@ jobs:
           if [ "${#tested[@]}" -gt 0 ]; then
             echo "::error::test-targets names ${!tested[*]}, which targets doesn't list."
             exit 1
+          fi
+          # The test times come from a job of their own on the Linux x64 runner, whose runs without coverage time the files apart from the
+          # target's coverage run.
+          if [ "$TEST_TIMES" = true ]; then
+            if [[ "$TARGETS" != *'"target":"linux-x64"'* ]]; then
+              echo "::error::test-times times the tests on the Linux x64 runner, so it needs linux-x64 in targets."
+              exit 1
+            fi
+            entries+=("{\"target\":\"linux-x64\",\"name\":\"Test times\",\"part\":1,\"parts\":1,\"timing\":true}")
           fi
           targets="[$(IFS=,; echo "${entries[*]}")]"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
@@ -373,7 +383,7 @@ jobs:
           key: ${{ steps.browser.outputs.key }}
 
       - name: Note when the gate started
-        if: inputs.test-times && matrix.target == 'linux-x64' && !matrix.build-only
+        if: inputs.test-times && matrix.target == 'linux-x64' && !matrix.build-only && !matrix.timing
         run: echo "GATE_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Build the packages
@@ -421,14 +431,34 @@ jobs:
           echo "Unprivileged user namespaces are allowed, so Chromium's sandbox starts without its setuid helper."
 
       - name: Test the packages
-        if: ${{ !matrix.build-only }}
+        if: ${{ !matrix.build-only && !matrix.timing }}
         env:
           NOLDOVA_SEPARATE_TEST: ${{ inputs.separate-test }}
           SHARD: ${{ matrix.parts > 1 && format('--shard={0}/{1}', matrix.part, matrix.parts) || '' }}
         run: npm run test -- --skip-test-details --skip-coverage-details $SHARD
 
+      - name: Check the gate's time
+        if: inputs.test-times && matrix.target == 'linux-x64' && !matrix.build-only && !matrix.timing
+        env:
+          HOSTED: ${{ runner.environment == 'github-hosted' }}
+          FACTOR: 2
+        run: |
+          if [ "$HOSTED" != true ] || [ "$ImageOS" != ubuntu24 ] || [ "$RUNNER_ARCH" != X64 ]; then
+            echo "The gate's time is checked only on GitHub's hosted ubuntu-24.04 runner, where the budgets are measured, and this job runs elsewhere, so the check is skipped."
+            exit 0
+          fi
+          gate=$(( $(date +%s) - GATE_STARTED ))
+          limit=$(( 300 * FACTOR ))
+          if [ "$gate" -gt "$limit" ]; then
+            echo "::error::The gate (build, checks and unit tests) took $gate s, over its limit of $limit s, twice its 5-minute budget."
+            exit 1
+          fi
+          echo "The gate (build, checks and unit tests) took $gate s, within its limit of $limit s, twice its 5-minute budget."
+
+      # The repository's timing script runs its tests three times without coverage, apart from the target's coverage run, and judges each file
+      # by its median, so one slow run or coverage's instrumentation decides nothing and a commit gets the same verdict on every run.
       - name: Check the test times
-        if: inputs.test-times && matrix.target == 'linux-x64' && !matrix.build-only
+        if: matrix.timing
         env:
           HOSTED: ${{ runner.environment == 'github-hosted' }}
           NOLDOVA_TIMING_LIMIT_FACTOR: 2
@@ -437,13 +467,6 @@ jobs:
             echo "The test times are checked only on GitHub's hosted ubuntu-24.04 runner, where the budgets are measured, and this job runs elsewhere, so the check is skipped."
             exit 0
           fi
-          gate=$(( $(date +%s) - GATE_STARTED ))
-          limit=$(( 300 * NOLDOVA_TIMING_LIMIT_FACTOR ))
-          if [ "$gate" -gt "$limit" ]; then
-            echo "::error::The gate (build, checks and unit tests) took $gate s, over its limit of $limit s, twice its 5-minute budget."
-            exit 1
-          fi
-          echo "The gate (build, checks and unit tests) took $gate s, within its limit of $limit s, twice its 5-minute budget."
           npm run test:timing
 
       - name: Keep the part's outputs
@@ -498,7 +521,7 @@ jobs:
         run: pipelines unchanged
 
       - name: Check that a second build packs the same archives
-        if: inputs.publishes && matrix.target == 'linux-x64' && (!matrix.part || matrix.part == 1)
+        if: inputs.publishes && matrix.target == 'linux-x64' && (!matrix.part || matrix.part == 1) && !matrix.timing
         env:
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: core.longpaths
@@ -506,7 +529,7 @@ jobs:
         run: pipelines reproducible _packages
 
       - name: Check the archives as the release does
-        if: inputs.publishes && (!matrix.part || matrix.part == 1)
+        if: inputs.publishes && (!matrix.part || matrix.part == 1) && !matrix.timing
         env:
           RELEASE_SCOPE: ${{ needs.versions.outputs.publish-scope }}
         run: pipelines archive _packages "$(node -p 'require("./version.json").version')" "$(git rev-parse HEAD)" "$RELEASE_SCOPE"
@@ -916,7 +939,7 @@ jobs:
           SEPARATE_RESULT: ${{ needs.separate-test.result }}
           MERGE_RESULT: ${{ needs.merge-parts.result }}
           END_TO_END_RESULT: ${{ needs.end-to-end.result }}
-          PLANNED: ${{ inputs.shards != '' || inputs.separate-test != '' || inputs.shard-outputs != '' || inputs.separate-test-report != '' || inputs.end-to-end-shards != '' || inputs.end-to-end-targets != 'linux-x64' || inputs.test-targets != '' }}
+          PLANNED: ${{ inputs.shards != '' || inputs.separate-test != '' || inputs.shard-outputs != '' || inputs.separate-test-report != '' || inputs.end-to-end-shards != '' || inputs.end-to-end-targets != 'linux-x64' || inputs.test-targets != '' || inputs.test-times }}
           SEPARATE: ${{ inputs.separate-test != '' }}
           MERGED: ${{ inputs.shard-outputs != '' }}
           END_TO_END: ${{ inputs.end-to-end != '' }}
