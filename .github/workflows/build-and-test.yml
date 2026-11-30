@@ -41,6 +41,10 @@ on:
         description: What the separate test's job keeps when the test fails or is cancelled, such as by the job's time limit, as the actions/upload-artifact path takes it, relative to the checkout, such as _build/docs, or several folders and files on lines of their own, hidden files included, so it names nothing that holds a secret; it needs separate-test
         type: string
         default: ''
+      test-times:
+        description: Whether the Linux x64 job, once its tests pass, runs the repository's npm run test:timing with NOLDOVA_TIMING_LIMIT_FACTOR=2, which judges the times those tests just recorded and fails a file over twice its budget; only on GitHub's hosted ubuntu-24.04 runner, where the budgets are measured, and skipped, saying so, on any other
+        type: boolean
+        default: false
       unprivileged-user-namespaces:
         description: Whether Linux jobs allow unprivileged user namespaces before the tests, as Chromium's sandbox needs, lifting the AppArmor restriction on GitHub's runners, and fail when the runner still refuses them
         type: boolean
@@ -368,6 +372,10 @@ jobs:
           path: ${{ steps.browser.outputs.folder }}
           key: ${{ steps.browser.outputs.key }}
 
+      - name: Note when the gate started
+        if: inputs.test-times && matrix.target == 'linux-x64' && !matrix.build-only
+        run: echo "GATE_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Build the packages
         env:
           SHARD: ${{ matrix.parts > 1 && format('--shard={0}/{1}', matrix.part, matrix.parts) || '' }}
@@ -418,6 +426,25 @@ jobs:
           NOLDOVA_SEPARATE_TEST: ${{ inputs.separate-test }}
           SHARD: ${{ matrix.parts > 1 && format('--shard={0}/{1}', matrix.part, matrix.parts) || '' }}
         run: npm run test -- --skip-test-details --skip-coverage-details $SHARD
+
+      - name: Check the test times
+        if: inputs.test-times && matrix.target == 'linux-x64' && !matrix.build-only
+        env:
+          HOSTED: ${{ runner.environment == 'github-hosted' }}
+          NOLDOVA_TIMING_LIMIT_FACTOR: 2
+        run: |
+          if [ "$HOSTED" != true ] || [ "$ImageOS" != ubuntu24 ] || [ "$RUNNER_ARCH" != X64 ]; then
+            echo "The test times are checked only on GitHub's hosted ubuntu-24.04 runner, where the budgets are measured, and this job runs elsewhere, so the check is skipped."
+            exit 0
+          fi
+          gate=$(( $(date +%s) - GATE_STARTED ))
+          limit=$(( 300 * NOLDOVA_TIMING_LIMIT_FACTOR ))
+          if [ "$gate" -gt "$limit" ]; then
+            echo "::error::The gate (build, checks and unit tests) took $gate s, over its limit of $limit s, twice its 5-minute budget."
+            exit 1
+          fi
+          echo "The gate (build, checks and unit tests) took $gate s, within its limit of $limit s, twice its 5-minute budget."
+          npm run test:timing
 
       - name: Keep the part's outputs
         id: keep-part

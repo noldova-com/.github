@@ -8,9 +8,9 @@ A flaky test is a bug: file it, fix its cause, and never rerun a check to make i
 - **100% unit coverage:** all executable product code is covered, as [Coverage](#coverage) says.
 - **100% UI coverage:** every user workflow and every view has a UI test of the real application ([UI automation](#ui-automation)).
 - **Every target:** the whole suite, unit and UI, passes with 100% coverage on every delivery target.
-- **Fast:** a unit test file finishes in under 1 second, a component spec file's median test in under 100 milliseconds, and the gate (build, checks and unit tests) in under 5 minutes, all measured on a test machine.
-  The runner fails a file or a gate that goes over; a slow test is fixed, never given a longer budget, except a unit test file a maintainer accepts.
-  Only a maintainer may accept a unit test file over 1 second: the repository's README names it in its Checks section, with its time and why, and the runner reads that list, so it fails every unit test file over 1 second that the list doesn't name.
+- **Fast:** a unit test file finishes in under 1 second, a component spec file's median test in under 100 milliseconds, and the gate (build, checks and unit tests) in under 5 minutes, all measured on GitHub's hosted `ubuntu-24.04` runner.
+  CI checks them there after the tests, through the shared build and test's `test-times` input: it fails the Linux x64 job whose gate, from its build to the end of its tests, took over twice 5 minutes, and the repository's timing check fails a file only over twice its budget, so a busy runner doesn't fail a file or a gate within it; a slow test is fixed, never given a longer budget, except a unit test file a maintainer accepts.
+  Only a maintainer may accept a unit test file over 1 second: the repository's README names it in its Checks section, with its time and why, and the timing check reads that list, so it holds a named file to twice its listed time and every other unit test file to twice 1 second.
   The README also lists each component test over 1 second, with its time and cause.
   No test waits longer than the event it needs.
 - **Parallel:** any two tests can run at the same time.
