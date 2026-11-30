@@ -630,14 +630,24 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.end-to-end-parts || '[{"part":""}]') }}
+    env:
+      CHECKOUT: ${{ fromJSON(needs.plan.outputs.end-to-end-runners || '{}')[matrix.part] == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || '' }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ fromJSON(needs.plan.outputs.end-to-end-runners || '{}')[matrix.part] == 'windows-arm64' && needs.versions.outputs.checkout-windows-arm64 || github.workspace }}
     steps:
       - name: Note when the job started
+        working-directory: ${{ runner.temp }}
         run: echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
-      - name: Move npm's temporary files and its cache off the system disk
+      - name: Move the checkout, npm's temporary files and its cache off the system disk
         uses: noldova-com/.github/.github/actions/dev-drive@8f802ecc5510b7ffce33139404e69b64b3b1e083 # v2.55.0
+        with:
+          path: ${{ env.CHECKOUT }}
 
       - name: Check out the revision
+        if: env.CHECKOUT == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -812,7 +822,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.end-to-end.outputs.report || format('end-to-end-report-{0}', github.run_attempt) }}
-          path: ${{ inputs.end-to-end-report }}
+          path: ${{ env.CHECKOUT != '' && format('{0}/{1}', env.CHECKOUT, inputs.end-to-end-report) || inputs.end-to-end-report }}
           if-no-files-found: ignore
           retention-days: ${{ needs.versions.outputs.retention-days }}
 
