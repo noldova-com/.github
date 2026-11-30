@@ -1,0 +1,116 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Dev drive test
+
+# Runs the dev-drive step's drive.ps1 under letters of its own on GitHub's hosted Windows arm64 runner, through each of its cases: a free letter,
+# an empty volume, a volume holding the workspace, a CD-ROM, and anything else, and a runner with no raw NVMe disk left.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/actions/dev-drive/**
+      - .github/workflows/dev-drive-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Dev drive test
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      SCRIPT: ${{ github.workspace }}\.github\actions\dev-drive\drive.ps1
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: A free letter is made
+        run: |
+          $output = & $env:SCRIPT -Letter R -Temp $env:RUNNER_TEMP | Out-String
+          Write-Output $output
+          if ($LASTEXITCODE -ne 0) { throw "drive.ps1 failed with exit code $LASTEXITCODE." }
+          if ($output -notmatch 'R: is free, so the step makes it\.') { throw 'The free case is missing from the log.' }
+          if ($output -notmatch "R: is NTFS on the runner's local NVMe disk\.|The runner has no raw NVMe disk, so R: is a Dev Drive") { throw 'The log names no drive made.' }
+          if (-not (Test-Path -LiteralPath 'R:\')) { throw 'R: was not made.' }
+
+      - name: An empty, writable volume is used as it is
+        run: |
+          $output = & $env:SCRIPT -Letter R -Temp $env:RUNNER_TEMP | Out-String
+          Write-Output $output
+          if ($LASTEXITCODE -ne 0) { throw "drive.ps1 failed with exit code $LASTEXITCODE." }
+          if ($output -notmatch 'R: is a fixed volume, (NTFS|ReFS), .*, empty and writable, so the step uses it as it is\.') { throw 'The empty case is missing from the log.' }
+
+      - name: A volume holding the runner's workspace is used as it is
+        run: |
+          New-Item -ItemType Directory -Path 'R:\a\work' -Force | Out-Null
+          Set-Content -LiteralPath 'R:\a\work\file.txt' -Value 'work'
+          $output = & $env:SCRIPT -Letter R -Workspace 'R:\a\work' -Temp $env:RUNNER_TEMP | Out-String
+          Write-Output $output
+          if ($LASTEXITCODE -ne 0) { throw "drive.ps1 failed with exit code $LASTEXITCODE." }
+          if ($output -notmatch "R: is a fixed volume, .*, writable and holding the runner's workspace, R:\\a\\work, so the step uses it as it is\.") { throw 'The workspace case is missing from the log.' }
+          if ((Get-Content -LiteralPath 'R:\a\work\file.txt') -ne 'work') { throw "The workspace's file changed." }
+
+      - name: Anything else fails and changes no disk
+        run: |
+          $before = (Get-Volume | Sort-Object DriveLetter | ForEach-Object { "$($_.DriveLetter) $($_.FileSystem) $($_.Size)" }) -join ';'
+          $output = & $env:SCRIPT -Letter R -Workspace 'C:\elsewhere' -Temp $env:RUNNER_TEMP | Out-String
+          $code = $LASTEXITCODE
+          Write-Output $output
+          $after = (Get-Volume | Sort-Object DriveLetter | ForEach-Object { "$($_.DriveLetter) $($_.FileSystem) $($_.Size)" }) -join ';'
+          if ($code -ne 1) { throw "drive.ps1 ended with exit code $code, not 1." }
+          if ($output -notmatch '::error::R: is a fixed volume, .*, so the step can''t use it and changes no disk\.') { throw 'The failure is missing from the log.' }
+          if ($before -ne $after) { throw "The volumes changed: $before, then $after." }
+          if ((Get-Content -LiteralPath 'R:\a\work\file.txt') -ne 'work') { throw "The volume's file changed." }
+          $global:LASTEXITCODE = 0
+
+      - name: A CD-ROM is moved to a free letter, and the drive is made with no raw NVMe disk left
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'iso'
+          New-Item -ItemType Directory -Path $folder -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $folder 'readme.txt') -Value 'iso'
+          $image = New-Object -ComObject IMAPI2FS.MsftFileSystemImage
+          $image.FileSystemsToCreate = 4
+          $image.VolumeName = 'DEVDRIVETEST'
+          $image.Root.AddTree($folder, $false)
+          $result = $image.CreateResultImage()
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.IO;
+          using System.Runtime.InteropServices.ComTypes;
+          public static class IsoFile {
+            public static void Write(object stream, string path, int blockSize, int blocks) {
+              IStream source = (IStream)stream;
+              byte[] buffer = new byte[blockSize];
+              using (FileStream file = File.Create(path)) {
+                for (int i = 0; i < blocks; i++) {
+                  source.Read(buffer, blockSize, IntPtr.Zero);
+                  file.Write(buffer, 0, blockSize);
+                }
+              }
+            }
+          }
+          '@
+          $iso = Join-Path $env:RUNNER_TEMP 'test.iso'
+          [IsoFile]::Write($result.ImageStream, $iso, $result.BlockSize, $result.TotalBlocks)
+          $letter = (Mount-DiskImage -ImagePath $iso -PassThru | Get-Volume).DriveLetter
+          if (-not $letter) { throw 'The image got no drive letter.' }
+          $output = & $env:SCRIPT -Letter $letter -Temp $env:RUNNER_TEMP | Out-String
+          Write-Output $output
+          if ($LASTEXITCODE -ne 0) { throw "drive.ps1 failed with exit code $LASTEXITCODE." }
+          if ($output -notmatch "${letter}: is a CD-ROM volume, .*; the step moves it to [E-Z]: and makes ${letter}:\.") { throw 'The CD-ROM case is missing from the log.' }
+          if ($output -notmatch "The runner has no raw NVMe disk, so ${letter}: is a Dev Drive") { throw 'The case with no raw NVMe disk is missing from the log.' }
+          $volume = Get-Volume -DriveLetter $letter
+          if ($volume.DriveType -ne 'Fixed') { throw "${letter}: is $($volume.DriveType), not the drive made." }
+          $moved = Get-CimInstance Win32_Volume | Where-Object { $_.DriveType -eq 5 -and $_.Label -eq 'DEVDRIVETEST' }
+          if (-not $moved.DriveLetter) { throw 'The CD-ROM lost its letter.' }
