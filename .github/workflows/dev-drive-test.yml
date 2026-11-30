@@ -36,17 +36,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Note D: before the step
+      - name: "Note D: before the step"
         run: |
           $volume = Get-CimInstance Win32_Volume -Filter "DriveLetter='D:'"
           $before = if ($volume) { $volume.DeviceID } else { 'none' }
           Write-Output "D: before the step: $before; the workspace: $env:GITHUB_WORKSPACE."
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "D_BEFORE=$before"
 
-      - name: The step on the runner's own D:
+      - name: "The step on the runner's own D:"
         uses: ./.github/actions/dev-drive
 
-      - name: The step's D: holds TEMP, TMP and npm's cache
+      - name: "The step's D: holds TEMP, TMP and npm's cache"
         run: |
           foreach ($name in 'TEMP', 'TMP', 'npm_config_cache') {
             $value = [Environment]::GetEnvironmentVariable($name)
@@ -143,7 +143,7 @@ jobs:
           if (-not $moved.DriveLetter) { throw 'The CD-ROM lost its letter.' }
 
   log:
-    name: The step's case on D:
+    name: "The step's case on D:"
     needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 5
