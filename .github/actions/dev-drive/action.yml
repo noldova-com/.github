@@ -2,10 +2,11 @@ name: Move the checkout, npm's temporary files and its cache off the system disk
 description: >-
   On GitHub's Windows runners, keeps what npm ci writes off the system disk C:, before the checkout.
   On Windows x64, whose checkout is already on D:, it moves TEMP, TMP and npm's cache to the runner's temporary folder there.
-  On Windows arm64, it makes D:, puts TEMP, TMP and npm's cache on it, and with path, clones the revision onto it.
-  D: is the runner's local NVMe disk, formatted NTFS, which the runner image's Microsoft Defender exclusion of D:\ covers;
-  on a runner without that disk, D: is a Dev Drive with no antivirus filter attached, in a virtual disk on C:.
-  A D: already in use fails the step, which then changes no disk.
+  On Windows arm64, it gives the job a D: through drive.ps1, puts TEMP, TMP and npm's cache on it, and with path, clones the revision onto it.
+  When D: is free, it makes D: on the runner's local NVMe disk, formatted NTFS, which the runner image's Microsoft Defender exclusion of D:\ covers,
+  or on a runner without that disk, as a Dev Drive with no antivirus filter attached, in a virtual disk on C:.
+  A D: that is a fixed, writable NTFS or ReFS volume, empty or holding the runner's workspace, as GitHub's Windows 11 Arm64 images now have,
+  it uses as it is; a CD-ROM on D: it moves to a free letter first; anything else on D: fails the step, which then changes no disk.
   It ends by printing the free space on C: and on the drive that holds TEMP and npm's cache.
   Elsewhere, and on a self-hosted runner, it does nothing.
 inputs:
@@ -46,32 +47,7 @@ runs:
         if [ "$RUNNER_ARCH" = X64 ]; then
           root="$RUNNER_TEMP"
         else
-          made=0
-          pwsh -NoProfile -Command '
-            $ErrorActionPreference = "Stop"
-            if (Test-Path -LiteralPath "D:\") { exit 4 }
-            $disk = Get-Disk | Where-Object { $_.BusType -eq "NVMe" -and $_.PartitionStyle -eq "RAW" } | Select-Object -First 1
-            if (-not $disk) { exit 3 }
-            Initialize-Disk -Number $disk.Number -PartitionStyle GPT
-            New-Partition -DiskNumber $disk.Number -UseMaximumSize -DriveLetter D | Format-Volume -FileSystem NTFS -Force | Out-Null' || made=$?
-          if [ "$made" = 0 ]; then
-            echo "D: is NTFS on the runner's local NVMe disk."
-          elif [ "$made" = 4 ]; then
-            echo "::error::D: is already in use on this runner, so the step can't make it."
-            exit 1
-          elif [ "$made" = 3 ]; then
-            echo "The runner has no raw NVMe disk, so D: is a Dev Drive in a virtual disk on C:."
-            vhd="$RUNNER_TEMP\dev-drive.vhdx"
-            script="$RUNNER_TEMP\dev-drive.txt"
-            printf '%s\r\n' "create vdisk file=\"$vhd\" maximum=40960 type=expandable" "select vdisk file=\"$vhd\"" 'attach vdisk' 'convert gpt' 'create partition primary' 'assign letter=D' > "$script"
-            fsutil devdrv enable /disallowAv
-            diskpart /s "$script"
-            echo Y | format.com D: /DevDrv /Q /V:DevDrive /Y
-            fsutil devdrv query D:
-          else
-            echo "::error::Making D: on the runner's local NVMe disk failed with exit code $made."
-            exit 1
-          fi
+          pwsh -NoProfile -File "$GITHUB_ACTION_PATH/drive.ps1" -Letter D -Workspace "$GITHUB_WORKSPACE" -Temp "$RUNNER_TEMP"
           root='D:'
         fi
         tmp="$root\tmp"
