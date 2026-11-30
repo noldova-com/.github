@@ -22,7 +22,7 @@ $drive = "${Letter}:"
 $root = "$drive\"
 $ignored = @('System Volume Information', '$RECYCLE.BIN')
 
-function Describe-Volume([string] $Path) {
+function Describe-Volume {
   $volume = Get-CimInstance Win32_Volume -Filter "DriveLetter='$drive'"
   if (-not $volume) {
     return "$drive is in use but no volume holds it"
@@ -93,13 +93,14 @@ if ($volume -and [int] $volume.DriveType -eq 5) {
   New-Drive
   exit 0
 }
-if ($volume -and [int] $volume.DriveType -eq 3 -and $volume.FileSystem -in @('NTFS', 'ReFS') -and (Test-Writable)) {
+# The probe write comes only after the entries and the workspace say the volume is the step's to use, so a volume holding anything else gets no write.
+if ($volume -and [int] $volume.DriveType -eq 3 -and $volume.FileSystem -in @('NTFS', 'ReFS')) {
   $entries = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -notin $ignored })
-  if ($entries.Count -eq 0) {
+  if ($entries.Count -eq 0 -and (Test-Writable)) {
     Write-Output "$description, empty and writable, so the step uses it as it is."
     exit 0
   }
-  if ($Workspace -ne '' -and $Workspace.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+  if ($Workspace -ne '' -and $Workspace.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -and (Test-Writable)) {
     Write-Output "$description, writable and holding the runner's workspace, $Workspace, so the step uses it as it is."
     exit 0
   }

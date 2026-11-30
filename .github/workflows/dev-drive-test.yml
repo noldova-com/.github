@@ -6,8 +6,9 @@
 
 name: Dev drive test
 
-# Runs the dev-drive step's drive.ps1 under letters of its own on GitHub's hosted Windows arm64 runner, through each of its cases: a free letter,
-# an empty volume, a volume holding the workspace, a CD-ROM, and anything else, and a runner with no raw NVMe disk left.
+# Runs the dev-drive step itself on GitHub's hosted Windows arm64 runner's own D:, then its drive.ps1 under letters of its own, through each of
+# its cases: a free letter, an empty volume, a volume holding the workspace, a CD-ROM, and anything else, and a runner with no raw NVMe disk left.
+# Once that job ends, a job of its own reads its log for the case the step met on D:.
 on:
   pull_request:
     branches: [main]
@@ -34,6 +35,28 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Note D: before the step
+        run: |
+          $volume = Get-CimInstance Win32_Volume -Filter "DriveLetter='D:'"
+          $before = if ($volume) { $volume.DeviceID } else { 'none' }
+          Write-Output "D: before the step: $before; the workspace: $env:GITHUB_WORKSPACE."
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "D_BEFORE=$before"
+
+      - name: The step on the runner's own D:
+        uses: ./.github/actions/dev-drive
+
+      - name: The step's D: holds TEMP, TMP and npm's cache
+        run: |
+          foreach ($name in 'TEMP', 'TMP', 'npm_config_cache') {
+            $value = [Environment]::GetEnvironmentVariable($name)
+            if (-not $value.StartsWith('D:\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $value -PathType Container)) { throw "$name is $value, not a folder on D:." }
+            Write-Output "$name is $value."
+          }
+          $volume = Get-CimInstance Win32_Volume -Filter "DriveLetter='D:'"
+          if (-not $volume -or [int] $volume.DriveType -ne 3) { throw 'D: is no fixed volume after the step.' }
+          if ($env:D_BEFORE -ne 'none' -and $volume.DeviceID -ne $env:D_BEFORE) { throw "D: was $env:D_BEFORE before the step and is $($volume.DeviceID) after it, not the same volume." }
+          if (-not (Test-Path -LiteralPath (Join-Path $env:GITHUB_WORKSPACE '.github\actions\dev-drive\drive.ps1'))) { throw "The workspace's files are gone." }
 
       - name: A free letter is made
         run: |
@@ -64,6 +87,7 @@ jobs:
       - name: Anything else fails and changes no disk
         run: |
           $before = (Get-Volume | Sort-Object DriveLetter | ForEach-Object { "$($_.DriveLetter) $($_.FileSystem) $($_.Size)" }) -join ';'
+          $written = (Get-Item -LiteralPath 'R:\' -Force).LastWriteTimeUtc
           $output = & $env:SCRIPT -Letter R -Workspace 'C:\elsewhere' -Temp $env:RUNNER_TEMP | Out-String
           $code = $LASTEXITCODE
           Write-Output $output
@@ -71,6 +95,9 @@ jobs:
           if ($code -ne 1) { throw "drive.ps1 ended with exit code $code, not 1." }
           if ($output -notmatch '::error::R: is a fixed volume, .*, so the step can''t use it and changes no disk\.') { throw 'The failure is missing from the log.' }
           if ($before -ne $after) { throw "The volumes changed: $before, then $after." }
+          if ((Get-Item -LiteralPath 'R:\' -Force).LastWriteTimeUtc -ne $written) { throw "R:'s root was written to, such as by a probe file made and removed." }
+          $probes = @(Get-ChildItem -LiteralPath 'R:\' -Force -Filter '.dev-drive-probe-*')
+          if ($probes.Count -ne 0) { throw "A probe file was left on R:: $($probes.Name -join ', ')." }
           if ((Get-Content -LiteralPath 'R:\a\work\file.txt') -ne 'work') { throw "The volume's file changed." }
           $global:LASTEXITCODE = 0
 
@@ -114,3 +141,28 @@ jobs:
           if ($volume.DriveType -ne 'Fixed') { throw "${letter}: is $($volume.DriveType), not the drive made." }
           $moved = Get-CimInstance Win32_Volume | Where-Object { $_.DriveType -eq 5 -and $_.Label -eq 'DEVDRIVETEST' }
           if (-not $moved.DriveLetter) { throw 'The CD-ROM lost its letter.' }
+
+  log:
+    name: The step's case on D:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Read the case from the test job's log
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          job=$(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" --jq '.jobs[] | select(.name == "Dev drive test") | .id')
+          gh api --allow-escape-sequences "repos/$REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/test.log"
+          cases=$(grep -aE "D: is free, so the step makes it\.|D: is a fixed volume, (NTFS|ReFS), .*(empty and writable|writable and holding the runner's workspace, D:.*), so the step uses it as it is\." "$RUNNER_TEMP/test.log" | cut -d' ' -f2-)
+          if [ "$(grep -c . <<< "$cases" || true)" != 1 ]; then
+            echo "::error::The test job's log names no case, or more than one, for D:: $cases"
+            exit 1
+          fi
+          echo "The step's case on D:: $cases"
