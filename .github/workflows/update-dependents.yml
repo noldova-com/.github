@@ -82,8 +82,12 @@ jobs:
           package-manager-cache: false
 
       - name: Install the pipelines tool
+        timeout-minutes: 12
         env:
           NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/pipelines-tool.npmrc
+          npm_config_fetch_retries: '5'
+          npm_config_fetch_retry_mintimeout: '20000'
+          npm_config_fetch_retry_maxtimeout: '120000'
         run: |
           npm install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund "$PIPELINES_TOOL"
           echo "$RUNNER_TEMP/pipelines-tool/node_modules/.bin" >> "$GITHUB_PATH"
