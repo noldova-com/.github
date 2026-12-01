@@ -110,7 +110,7 @@ jobs:
     name: Tag the version
     needs: versions
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
