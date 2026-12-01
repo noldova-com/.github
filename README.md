@@ -486,7 +486,7 @@ jobs:
 
 [versions.yml](.github/workflows/versions.yml) holds the settings every shared workflow uses in one place: the Node and npm versions, the registry to publish to, how long artifacts are kept, and the runners; each shared workflow's first job calls it, and its other jobs take the settings from its outputs, so a caller names none:
 
-- The Node version is `26.13.1`, and the npm version that comes with it, `11.20.0`, is checked after setup.
+- The Node version is `26.14.0`, and the npm version that comes with it, `11.21.3`, is checked after setup.
 - Every repository installs every package from npm's registry, with no token.
 - A release publishes `@noldova` packages to npm's registry, `https://registry.npmjs.org`, with public access.
 - A private repository's artifacts are kept for 1 day, a public repository's for 7, except a release's checked archives, which the publish job takes after its approval: they are kept 35 days, whatever `retention-days` says, since a run ends after 35 days at most and GitHub lets a deployment wait 30 days for its approval, after which the publish job may still wait for a runner and set up before it takes them.
@@ -495,7 +495,7 @@ jobs:
 
 A caller overrides any of them for its own runs:
 
-- `node-version` takes an exact version, such as `26.13.1`; with it, npm is checked only when `npm-version` names the version too.
+- `node-version` takes an exact version, such as `26.14.0`; with it, npm is checked only when `npm-version` names the version too.
 - `retention-days` takes 1 to 90.
 - A release's `publish-registry-url`, `publish-scope` and `publish-access` take a registry's https address, a scope and `public` or `restricted`.
 - A release's registry address has no trailing slash, such as `https://registry.npmjs.org`, since the publish job compares it as written to choose provenance.
