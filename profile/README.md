@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h3 align="center">Useful things.</h3>
+<h3 align="center">Apps and tools for getting work done.</h3>
 
 <p align="center">
   <a href="#teamrun">TeamRun</a> ·
