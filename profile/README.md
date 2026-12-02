@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h3 align="center">Your AI agents, working together as a team, on your own computer.</h3>
+<h3 align="center">Useful things.</h3>
 
 <p align="center">
   <a href="#teamrun">TeamRun</a> ·
