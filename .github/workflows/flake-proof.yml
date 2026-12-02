@@ -387,6 +387,13 @@ jobs:
             exit 1
           fi
 
+      - name: Write a crashed process's core as a plain file rather than through systemd-coredump
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        timeout-minutes: 1
+        run: |
+          sudo sysctl -w kernel.core_pattern=core
+          echo "A crashed process ends at once, so a test that crashes a process sees it gone."
+
       - name: Run the tests
         env:
           FILTER: ${{ inputs.filter }}
