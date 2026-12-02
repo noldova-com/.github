@@ -1,113 +1,82 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="logo-dark.svg">
-    <img src="logo-light.svg" alt="Noldova" width="250">
+    <source media="(prefers-color-scheme: dark)" srcset="noldova-wordmark-dark.svg">
+    <img src="noldova-wordmark-light.svg" alt="Noldova" width="240">
   </picture>
 </p>
 
 <h3 align="center">Apps and tools for getting work done.</h3>
 
 <p align="center">
-  <a href="#teamrun">TeamRun</a> ·
-  <a href="#whats-open-today">Repositories</a> ·
-  <a href="#how-it-fits-together">How it fits together</a> ·
-  <a href="#how-we-build">How we build</a> ·
-  <a href="#found-a-bug">Report a bug</a> ·
-  <a href="https://github.com/noldova-com/.github/blob/main/SECURITY.md">Security</a>
+  <a href="https://noldova.com">noldova.com</a> ·
+  <a href="#apps">Apps</a> ·
+  <a href="#the-kit-and-framework">Kit and framework</a> ·
+  <a href="#repositories">Repositories</a> ·
+  <a href="#help-and-security">Help and security</a>
 </p>
 
 ---
 
-AI agents can already write code, run commands and read the web.
-They still each live in their own window, with their own history, and they never talk to each other.
+Noldova makes TeamRun, where AI agents work together as one team, Commitline, a Git client for any repository, and the open-source kit and framework they're built from.
 
-**Noldova builds desktop apps that turn those agents into a team, whichever company makes them.**
-They work on your computer, and they ask you before they do anything you haven't allowed.
+## Apps
 
-## TeamRun
+### <img src="teamrun.svg" alt="" width="32" height="32" align="absmiddle">&nbsp;&nbsp;TeamRun
 
-<p>
-  <a href="https://teamrun.noldova.com"><img src="teamrun-mark.png" alt="" width="40" height="40" align="left" style='margin-right:0.5rem'></a>
-  <b><a href="https://teamrun.noldova.com">TeamRun</a></b> is our first app: your AI agents, working as one team.<br>
-  Put agents from different companies in the same chat, give each one a role, let them hand work to each other, and approve what they do.
-</p>
+**Your AI agents, working as one team.** Organize Claude Code, Codex and other agents into teams with leaders. Give work to one teammate or a whole team, let them hand it to each other, and approve what they do.
 
-<p align="center">
-  <a href="https://teamrun.noldova.com">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="teamrun-handoff-dark.png">
-      <img src="teamrun-handoff-light.png" alt="In TeamRun, Builder fixes a bug and hands the work to Reviewer, an agent from another company, who runs the tests and approves the change.">
-    </picture>
-  </a>
-</p>
+For Windows and Linux on x64 and ARM64, and for Macs with Apple silicon or Intel.
 
-- **One chat, every agent.** Ask `@Builder` to make the change and `@Reviewer` to check it. Each one reads the same chat, whichever company makes it.
-- **The right teammate for the task.** Give an agent a name, a role, a model and an effort, and it becomes a teammate. One teammate's reply can pass the work on to the next.
-- **See the changes, keep the control.** Approve what each agent runs, stop any reply, and see every file a reply changed. Don't like it? Put the files back.
-- **Bring the agents you already use.** TeamRun runs them on your own subscriptions, signed in as you already are. It includes no AI subscription: plans, usage limits and charges stay with each provider.
+**[Download](https://teamrun.noldova.com/download/)** · [Website](https://teamrun.noldova.com) · [Docs](https://teamrun.noldova.com/docs) · [Repository](https://github.com/noldova-com/teamrun)
 
-TeamRun runs on Windows and Linux, on x64 and ARM64, and on Macs with Apple Silicon or Intel.
+### <img src="commitline.svg" alt="" width="32" height="32" align="absmiddle">&nbsp;&nbsp;Commitline
 
-**[Download TeamRun](https://teamrun.noldova.com/download)** · [Get started](https://teamrun.noldova.com/docs)
+**Git, with Ctrl+Z.** A Git client for any repository, with GitHub and Azure DevOps built in. Commit, merge and rebase, and take back what you just did with one key.
 
-## What's open today
+For Windows and Linux on x64 and ARM64, and for Macs with Apple silicon or Intel.
 
-Noldova Desktop, the platform TeamRun is built on, is open source under the MIT License, with its modules and the libraries under it, all on npm.
+**[Download](https://commitline.noldova.com/download/)** · [Website](https://commitline.noldova.com) · [Docs](https://commitline.noldova.dev) · [Repository](https://github.com/noldova-com/commitline)
 
-### Noldova Desktop and its modules
+## The kit and framework
 
-| Repository | What it is | Runs on |
-|---|---|---|
-| [**desktop**](https://github.com/noldova-com/desktop) | **Noldova Desktop**, the shell our desktop apps are built on, on top of Electron: the window and workspace, the runtime that hosts modules, the command line, and the tooling that builds, tests, packages and releases an app. | Windows, macOS and Linux, on x64 and ARM64 |
-| [**terminal**](https://github.com/noldova-com/terminal) | Shells in terminal panes, where the app's agents run commands with your approval. | Windows and Linux on x64, macOS on x64 and ARM64 |
-| [**browser**](https://github.com/noldova-com/browser) | Web pages in a pane of the app, which its agents can drive with your approval. | Windows, macOS and Linux, on x64 and ARM64 |
-| [**git**](https://github.com/noldova-com/git) | Your repository's changes, branches, commits and history, through your own `git`, and a branch's pull request and checks on GitHub. A commit, a push or a comment from an agent asks first. | Windows, macOS and Linux, on x64 and ARM64 |
-| [**checkpoints**](https://github.com/noldova-com/checkpoints) | Keeps a working folder's files at one moment, so the app can show what changed since and put them back. It keeps its own copies and never touches your repository. | Windows, macOS and Linux, on x64 and ARM64 |
-| [**computer-use**](https://github.com/noldova-com/computer-use) | Lets an agent see the screen and use the pointer and keyboard, with your permission and a stop control on screen while it acts. Apps offer it as a preview. | Windows and macOS; Linux on X11 comes next |
+Our apps are built from parts you can use too.
 
-### Libraries and tools
+- **[Noldova Desktop](https://github.com/noldova-com/desktop)** is the shell our desktop apps are built on, on top of Electron: the window and workspace, the runtime that hosts modules, the command line, and the tooling that builds, tests, packages and releases an app.
+- **[Noldova UI Components](https://github.com/noldova-com/ui-components)** is our kit for Angular: design tokens, fonts, icons and components. See it on [its docs site](https://angular.ui.noldova.dev/).
+- **[Context](https://github.com/noldova-com/context)** is our own framework: TypeScript libraries for collections, exceptions, text, queries, JSON, data access, testing and parsing, with no third-party runtime dependencies.
+
+All of it is open source under the MIT License, and published to npm from each repository.
+It's still early: every package is below 1.0, so its API may change from one version to the next.
+
+## Repositories
 
 | Repository | What it is |
 |---|---|
-| [**ui-components**](https://github.com/noldova-com/ui-components) | Our interface kit for Angular: design tokens, fonts, icons and components. See it on [its docs site](https://angular.ui.noldova.dev/). |
-| [**context**](https://github.com/noldova-com/context) | TypeScript libraries for collections, exceptions, text, JSON, data, testing and parsing, with no third-party runtime dependencies. |
-| [**tools**](https://github.com/noldova-com/tools) | The steps of our build and release pipeline, and the command that runs them on GitHub Actions. |
+| **Apps** | |
+| [teamrun](https://github.com/noldova-com/teamrun) | TeamRun, the app for working with AI agents as a team |
+| [commitline](https://github.com/noldova-com/commitline) | Commitline, the Git client |
+| [downloads](https://github.com/noldova-com/downloads) | The installers of TeamRun and Commitline, each with its SHA-256 file |
+| **Shell and modules** | |
+| [desktop](https://github.com/noldova-com/desktop) | Noldova Desktop, the shell our desktop apps are built on |
+| [terminal](https://github.com/noldova-com/terminal) | Shells in terminal panes, which the app's agents can use with your approval |
+| [browser](https://github.com/noldova-com/browser) | Web pages in a pane of the app, which its agents can drive with your approval |
+| [git](https://github.com/noldova-com/git) | Branches, commits, diffs and remotes, with GitHub, which the app's agents can use with your approval |
+| [checkpoints](https://github.com/noldova-com/checkpoints) | Keeps a working folder's files at one moment, so an app can show what changed since and put them back when you ask |
+| [computer-use](https://github.com/noldova-com/computer-use) | Lets an agent see the screen and use the pointer and keyboard, with your permission |
+| [code-editor](https://github.com/noldova-com/code-editor) | A text model with undo, a code view with search and syntax highlighting, diff views and a 3-way merge view |
+| **Libraries and tools** | |
+| [ui-components](https://github.com/noldova-com/ui-components) | Noldova UI Components, our interface kit for Angular |
+| [context](https://github.com/noldova-com/context) | Context, our TypeScript libraries |
+| [diff](https://github.com/noldova-com/diff) | Line and character diffs, and a 3-way merge of line sequences, in TypeScript |
+| [tools](https://github.com/noldova-com/tools) | The steps of our build and release pipeline |
+| [brand](https://github.com/noldova-com/brand) | Our app icons, logos and colours, with the terms for using them |
 
-Every package is below 1.0 for now, so its API may still change from one version to the next.
 Each repository's README says how to install it, build it and test it.
 
-## How it fits together
+## Help and security
 
-```mermaid
-flowchart TB
-  app["<b>Apps</b><br/>TeamRun, and more to come"]
-  modules["<b>Modules</b><br/>Terminal · Browser · Git · Checkpoints · Computer use"]
-  core["<b>Noldova Desktop</b><br/>window, workspace, runtime, command line, build and release"]
-  kit["<b>UI Components</b><br/>tokens, fonts, icons and components"]
-  context["<b>Context</b><br/>TypeScript libraries"]
-  app --> modules --> core
-  app --> kit
-  modules --> kit
-  core --> kit
-  core --> context
-```
+- **A question, an idea or a bug?** Open an issue in the repository it belongs to, as the [contributing guide](https://github.com/noldova-com/.github/blob/main/CONTRIBUTING.md) says, where everyone can see the answer.
+- **A security problem?** Report it privately, from the repository's **Security** tab, as the [security policy](https://github.com/noldova-com/.github/blob/main/SECURITY.md) says. Never in a public issue.
+- **Our news** is on [@noldova on X](https://x.com/noldova).
 
-- **Noldova Desktop** is the shell. Everything a person does in an app comes from a module, and Noldova Desktop names no module.
-- **Modules** each do one job and know nothing about the app around them. An app adds a module's package and configures it, and the module works the same in every app.
-- **UI Components** gives every app the same look.
-- **Context** is the TypeScript foundation under all of it.
-
-## How we build
-
-- **You stay in control.** An agent asks before it runs a command, makes a commit or a push, or takes a risky step on a web page: each raises a permission request, and the app decides whether to ask you.
-- **Any provider.** Our apps tie you to no AI company.
-- **Open.** Every repository listed here is under the MIT License, so anyone can read exactly what it does.
-- **Published from the code you can read.** Each package goes to npm from its repository's release workflow.
-- **No flakes.** A test that fails at random is a bug to fix, and its fix has to prove itself over repeated runs.
-
-## Found a bug?
-
-- **Something doesn't work, or you'd like a change?** Open an issue in the repository it belongs to, as the [contributing guide](https://github.com/noldova-com/.github/blob/main/CONTRIBUTING.md) says. We welcome issues from everyone; the changes themselves are made by our own team.
-- **Found a vulnerability?** Report it privately, as the [security policy](https://github.com/noldova-com/.github/blob/main/SECURITY.md) says.
-
-<p align="center"><sub>The name "Noldova" and its logo aren't covered by the MIT License. Other product names and trademarks belong to their owners.</sub></p>
+<p align="center"><sub>The name "Noldova", its logos, and the names and icons of its apps are trademarks of Noldova, and the MIT License doesn't cover them: see <a href="https://github.com/noldova-com/brand/blob/main/TRADEMARKS.md">how to use them</a>. Other product names and trademarks belong to their owners.</sub></p>

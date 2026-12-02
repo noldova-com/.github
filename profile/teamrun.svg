@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="TeamRun">
+  <rect width="512" height="512" rx="112" fill="#3b5bdb"/>
+  <g fill="none" stroke="#ffffff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="-70" y="-70" width="140" height="140" rx="26" transform="translate(210 256) rotate(45)"/>
+    <rect x="-70" y="-70" width="140" height="140" rx="26" transform="translate(302 256) rotate(45)"/>
+  </g>
+</svg>
