@@ -6,9 +6,11 @@
 
 name: npm retry test
 
-# Runs the npm-retry action's script against a stand-in npm on Linux and Windows, through each of its cases: an idle connection, then a pass;
-# a read that timed out, then a pass; a connection reset while reading, then a pass; a failure it doesn't retry, which ends at once, among them
-# a timeout while connecting; and an idle connection every time, which ends with npm's code once the three pauses are spent. Then the real npm.
+# Runs the npm-retry action's script against a stand-in npm on Linux, Windows and macOS. Each failing answer exits with a code of its own, so
+# every case checks that npm-retry ends with the last try's code: retried and then passed for an idle connection (also with CRLF lines), a read
+# that timed out (CRLF) and a reset connection; ended at once for E404 and a timeout while connecting, and for E404 after a retry; ended once
+# its pauses are spent, with the default pauses and with fewer or none; ended when the next pause would pass its limit; and refused settings.
+# Then the real npm runs through it, and the logs folder it gets must lie inside the shell's temporary folder.
 on:
   pull_request:
     branches: [main]
@@ -28,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-2025, macos-15]
     defaults:
       run:
         shell: bash
@@ -50,54 +52,78 @@ jobs:
           count=$(( $(cat "$STUB_COUNT" 2>/dev/null || echo 0) + 1 ))
           echo "$count" > "$STUB_COUNT"
           read -r -a answers <<<"$STUB_ANSWERS"
-          answer=${answers[$(( count - 1 ))]:-${answers[-1]}}
+          last=$(( ${#answers[@]} - 1 ))
+          answer=${answers[$(( count - 1 < last ? count - 1 : last ))]}
+          kind=${answer%%:*}
+          code=${answer#*:}
           log="$npm_config_logs_dir/debug-0.log"
           printf '0 verbose cli npm %s\n1 http fetch GET 200 https://registry.npmjs.org/sample %sms\n' "$*" "$count" > "$log"
-          case "$answer" in
+          case "$kind" in
             pass) exit 0 ;;
             idle) printf '2 error code EIDLETIMEOUT\n3 error Idle timeout reached for host registry.npmjs.org:443\n' >> "$log" ;;
+            idlecrlf) printf '2 error code EIDLETIMEOUT\r\n3 error Idle timeout reached for host registry.npmjs.org:443\r\n' >> "$log" ;;
             read) printf '2 error code ETIMEDOUT\r\n3 error syscall read\r\n' >> "$log" ;;
             reset) printf '2 error code ECONNRESET\n3 error network aborted\n' >> "$log" ;;
             connect) printf '2 error code ETIMEDOUT\n3 error syscall connect\n' >> "$log" ;;
             missing) printf '2 error code E404\n' >> "$log" ;;
           esac
-          exit 7
+          printf '4 verbose exit %s\n' "$code" >> "$log"
+          exit "$code"
           STUB
           chmod +x "$stub/npm"
           echo "STUB=$stub" >> "$GITHUB_ENV"
 
       - name: Run each case
         run: |
+          # check <answers> <code> <tries> [<text the output must hold>] [<setting>=<value>...]
           check() {
-            local answers=$1 code=$2 attempts=$3 output
-            export STUB_ANSWERS="$answers" STUB_COUNT="$RUNNER_TEMP/count-${answers// /-}"
+            local answers=$1 code=$2 tries=$3 expected=${4:-} output made status=0
+            export STUB_ANSWERS="$answers" STUB_COUNT="$RUNNER_TEMP/count"
             rm -f "$STUB_COUNT"
-            local status=0
-            output=$(PATH="$STUB:$PATH" npm-retry ci --no-audit) || status=$?
+            output=$(env "${@:5}" PATH="$STUB:$PATH" npm-retry ci --no-audit) || status=$?
             echo "$output"
-            if [ "$status" -ne "$code" ] || [ "$(cat "$STUB_COUNT")" -ne "$attempts" ]; then
-              echo "::error::With the answers $answers, npm-retry ended with $status after $(cat "$STUB_COUNT") attempts, not $code after $attempts."
+            made=$(cat "$STUB_COUNT" 2>/dev/null || echo 0)
+            if [ "$status" -ne "$code" ] || [ "$made" -ne "$tries" ]; then
+              echo "::error::With the answers $answers and the settings ${*:5}, npm-retry ended with $status after $made tries, not $code after $tries."
               exit 1
             fi
-            if [ "$attempts" -gt 1 ] && ! grep -q '^1 http fetch GET 200 https://registry.npmjs.org/sample 1ms' <<<"$output"; then
+            if [ "$tries" -gt 1 ] && ! grep -q '^1 http fetch GET 200 https://registry.npmjs.org/sample 1ms' <<<"$output"; then
               echo "::error::With the answers $answers, npm-retry didn't name npm's last request."
               exit 1
             fi
+            if [ -n "$expected" ] && ! grep -qF -- "$expected" <<<"$output"; then
+              echo "::error::With the answers $answers, npm-retry's output doesn't hold: $expected"
+              exit 1
+            fi
           }
-          check "idle pass" 0 2
-          check "read pass" 0 2
-          check "reset pass" 0 2
-          check "missing" 7 1
-          check "connect" 7 1
+          check "idle:11 pass" 0 2 "runs again in 5 seconds"
+          check "idlecrlf:12 pass" 0 2
+          check "read:13 pass" 0 2
+          check "reset:14 pass" 0 2
+          check "missing:15" 15 1
+          check "connect:16" 16 1
           check "pass" 0 1
-          check "idle" 7 4
+          check "idle:11 missing:15" 15 2
+          check "idle:11 idle:12 idle:13 idle:14" 14 4 "runs again in 60 seconds"
+          check "idle:11 idle:12 idle:13" 12 2 "" NPM_RETRY_PAUSES=1
+          check "idle:11 idle:12" 11 1 "" NPM_RETRY_PAUSES=
+          check "idle:11 idle:12 idle:13" 12 2 "::error::npm ci stopped on a dropped connection again, and another try would run past 10 seconds" NPM_RETRY_PAUSES="1 30" NPM_RETRY_LIMIT=10
+          check "pass" 2 0 "::error::NPM_RETRY_PAUSES and NPM_RETRY_LIMIT must be whole seconds" NPM_RETRY_LIMIT=ten
+          check "pass" 2 0 "::error::NPM_RETRY_PAUSES and NPM_RETRY_LIMIT must be whole seconds" NPM_RETRY_PAUSES="5 -1"
 
       - name: Run the real npm through it
         run: |
           npm-retry --version
           logs=$(npm-retry config get logs-dir)
-          echo "npm's logs folder: $logs"
-          case "$RUNNER_OS:$logs" in
-            Windows:[A-Za-z]:[/\\]*|Linux:/*) ;;
-            *) echo "::error::npm-retry gave npm the logs folder $logs, which npm on $RUNNER_OS can't use."; exit 1 ;;
+          base=${TMPDIR:-/tmp}
+          base=${base%/}
+          if [ "$RUNNER_OS" = Windows ]; then
+            base=$(cygpath -w "$base")
+            logs=${logs//\//\}
+          fi
+          echo "npm's logs folder: $logs, the shell's temporary folder: $base"
+          shopt -s nocasematch
+          case "$logs" in
+            "$base"[/\]tmp.*) ;;
+            *) echo "::error::npm-retry gave npm the logs folder $logs, which isn't inside the shell's temporary folder $base."; exit 1 ;;
           esac
