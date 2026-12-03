@@ -107,9 +107,10 @@ jobs:
           check "idle:11 idle:12 idle:13 idle:14" 14 4 "runs again in 60 seconds"
           check "idle:11 idle:12 idle:13" 12 2 "" NPM_RETRY_PAUSES=1
           check "idle:11 idle:12" 11 1 "" NPM_RETRY_PAUSES=
-          check "idle:11 idle:12 idle:13" 12 2 "::error::npm ci stopped on a dropped connection again, and another try would run past 10 seconds" NPM_RETRY_PAUSES="1 30" NPM_RETRY_LIMIT=10
+          check "idle:11 idle:12 idle:13" 12 2 "::error::npm ci stopped on a dropped connection again, and another try would run past 600 seconds" NPM_RETRY_PAUSES="0 1000" NPM_RETRY_LIMIT=600
           check "pass" 2 0 "::error::NPM_RETRY_PAUSES and NPM_RETRY_LIMIT must be whole seconds" NPM_RETRY_LIMIT=ten
           check "pass" 2 0 "::error::NPM_RETRY_PAUSES and NPM_RETRY_LIMIT must be whole seconds" NPM_RETRY_PAUSES="5 -1"
+          check "pass" 2 0 "::error::NPM_RETRY_PAUSES and NPM_RETRY_LIMIT must be whole seconds" NPM_RETRY_LIMIT=010
 
       - name: Run the real npm through it
         run: |

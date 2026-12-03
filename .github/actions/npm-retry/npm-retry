@@ -8,13 +8,14 @@
 # Runs npm with its arguments, and runs it again after 5, 30 and 60 seconds, within 600 seconds, when it ends on a connection npm doesn't
 # retry itself: EIDLETIMEOUT, or ETIMEDOUT or ECONNRESET while reading (syscall read or network aborted), the list desktop's npm-ci.ts uses.
 # Each attempt writes npm's log to a folder of its own, which this reads; any other failure ends it at once with npm's exit code.
-# NPM_RETRY_PAUSES, whole seconds separated by spaces, and NPM_RETRY_LIMIT, whole seconds, replace the pauses and the limit.
+# NPM_RETRY_PAUSES, whole seconds separated by spaces, and NPM_RETRY_LIMIT, whole seconds, replace the pauses and the limit; a number
+# with a leading zero is refused, since bash would read it as octal.
 set -uo pipefail
 
 read -r -a pauses <<<"${NPM_RETRY_PAUSES-5 30 60}"
 limit=${NPM_RETRY_LIMIT-600}
 for value in "$limit" ${pauses[@]+"${pauses[@]}"}; do
-  if ! [[ "$value" =~ ^[0-9]+$ ]]; then
+  if ! [[ "$value" =~ ^(0|[1-9][0-9]*)$ ]]; then
     echo "::error::NPM_RETRY_PAUSES and NPM_RETRY_LIMIT must be whole seconds, separated by spaces; $value isn't."
     exit 2
   fi
