@@ -159,7 +159,7 @@ Code that no input can reach is removed, not covered: needing a deliberately bro
 ## Naming
 
 - Name a type for its responsibility: `SourceReader`, `SnapshotTracker`, `DiagnosticCollector`.
-  Use `Service` only when no more specific role describes it.
+  Every class in a `services/` folder ends in `Service`, even when a role word comes before it (`ProcessListerService`); elsewhere, use `Service` only when no more specific role describes it.
 - A method is a verb phrase naming its action (`readString`, `formatChildPath`); a property is a noun; a boolean is a predicate (`isEmpty`, `hasValue`, `canRead`).
   `is` states a fact or a fixed classification, `can` and `may` a capability, `should` a decision, and the name never claims more than its check proves: a token check is not `isValidDeclaration`.
 - A method or function that returns a promise ends in `Async` (`readFileAsync`); a name a framework or an interface fixes, such as `ngOnInit`, keeps its own name.

@@ -106,7 +106,7 @@ src/noldova.example.shell/
   API declarations mirror enum values exactly, and tests keep independent expected literals.
 - Concept folders and file names use lowercase kebab-case, and a file name preserves the words of its type's name; an interface's `I` is one of its words (`i-provider-adapter.ts`).
   Product names keep their one-word spelling: `GitHubApi` lives in `github-api.ts`.
-- A final role word takes a dot: `node`, `parser`, `lexer`, `reader`, `validator`, `exception` or `service` (`argument.exception.ts`, `source.reader.ts`, `binary-search.service.ts`).
+- A final role word takes a dot: `node`, `parser`, `lexer`, `reader`, `validator`, `exception` or `service` (`argument.exception.ts`, `source.reader.ts`, `binary-search.service.ts`); a service whose name holds another role word keeps only `service` dotted (`process-lister.service.ts`).
   Other words stay kebab-case (`snapshot-tracker.ts`); a single-word type keeps its name (`exception.ts`); never add `.model`, `.enum` or `.interface`.
 - Exception class names end in `Exception` (`ArgumentException`).
 - Supporting files use their kind suffix: `.test.ts`, `.extensions.ts`, `.fixture.ts`, `.resources.ts` and `.d.ts`.
@@ -161,8 +161,8 @@ public constructor(
 - Tests mirror source paths under `tests/`, replacing `.ts` with `.test.ts` and keeping role suffixes:
 
 ```text
-src/services/snapshot-tracker.ts
-tests/services/snapshot-tracker.test.ts
+src/services/snapshot-tracker.service.ts
+tests/services/snapshot-tracker.service.test.ts
 ```
 
 - A test of what a module leaves out of its exports imports the module as a namespace (`import * as api from "…"`) and checks the names it holds.
