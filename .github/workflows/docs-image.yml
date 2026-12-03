@@ -10,7 +10,7 @@ on:
   workflow_call:
     inputs:
       build:
-        description: The bash command that installs the dependencies and builds the docs site, such as 'npm ci && npm run build && npm run docs:build'
+        description: The bash command that installs the dependencies and builds the docs site, such as 'npm-retry ci && npm run build && npm run docs:build', where npm-retry, on the PATH, runs npm again after a dropped connection
         required: true
         type: string
       output:
@@ -139,6 +139,9 @@ jobs:
           if [ -n "$NPM_VERSION" ]; then
             test "$(npm --version)" = "$NPM_VERSION"
           fi
+
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
 
       - name: Build the site
         env:
