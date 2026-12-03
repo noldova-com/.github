@@ -1,0 +1,13 @@
+name: Run npm again after a dropped connection
+description: >-
+  Puts npm-retry on the job's PATH, so a later bash step runs npm-retry ci, or npm-retry install, in place of npm.
+  npm-retry runs npm with the same arguments and runs it again after 5, 30 and 60 seconds, within 600 seconds, when npm ends on
+  EIDLETIMEOUT, or on ETIMEDOUT or ECONNRESET while reading, which npm's own fetch retries don't cover; any other failure ends it at once.
+runs:
+  using: composite
+  steps:
+    - name: Put npm-retry on the PATH
+      shell: bash
+      run: |
+        chmod +x "$GITHUB_ACTION_PATH/npm-retry"
+        echo "$GITHUB_ACTION_PATH" >> "$GITHUB_PATH"

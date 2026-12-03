@@ -1,0 +1,103 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: npm retry test
+
+# Runs the npm-retry action's script against a stand-in npm on Linux and Windows, through each of its cases: an idle connection, then a pass;
+# a read that timed out, then a pass; a connection reset while reading, then a pass; a failure it doesn't retry, which ends at once, among them
+# a timeout while connecting; and an idle connection every time, which ends with npm's code once the three pauses are spent. Then the real npm.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/actions/npm-retry/**
+      - .github/workflows/npm-retry-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: npm retry test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Put npm-retry on the PATH
+        uses: ./.github/actions/npm-retry
+
+      - name: Write the stand-in npm
+        run: |
+          stub="$RUNNER_TEMP/stub"
+          mkdir -p "$stub"
+          cat > "$stub/npm" <<'STUB'
+          #!/usr/bin/env bash
+          count=$(( $(cat "$STUB_COUNT" 2>/dev/null || echo 0) + 1 ))
+          echo "$count" > "$STUB_COUNT"
+          read -r -a answers <<<"$STUB_ANSWERS"
+          answer=${answers[$(( count - 1 ))]:-${answers[-1]}}
+          log="$npm_config_logs_dir/debug-0.log"
+          printf '0 verbose cli npm %s\n1 http fetch GET 200 https://registry.npmjs.org/sample %sms\n' "$*" "$count" > "$log"
+          case "$answer" in
+            pass) exit 0 ;;
+            idle) printf '2 error code EIDLETIMEOUT\n3 error Idle timeout reached for host registry.npmjs.org:443\n' >> "$log" ;;
+            read) printf '2 error code ETIMEDOUT\r\n3 error syscall read\r\n' >> "$log" ;;
+            reset) printf '2 error code ECONNRESET\n3 error network aborted\n' >> "$log" ;;
+            connect) printf '2 error code ETIMEDOUT\n3 error syscall connect\n' >> "$log" ;;
+            missing) printf '2 error code E404\n' >> "$log" ;;
+          esac
+          exit 7
+          STUB
+          chmod +x "$stub/npm"
+          echo "STUB=$stub" >> "$GITHUB_ENV"
+
+      - name: Run each case
+        run: |
+          check() {
+            local answers=$1 code=$2 attempts=$3 output
+            export STUB_ANSWERS="$answers" STUB_COUNT="$RUNNER_TEMP/count-${answers// /-}"
+            rm -f "$STUB_COUNT"
+            local status=0
+            output=$(PATH="$STUB:$PATH" npm-retry ci --no-audit) || status=$?
+            echo "$output"
+            if [ "$status" -ne "$code" ] || [ "$(cat "$STUB_COUNT")" -ne "$attempts" ]; then
+              echo "::error::With the answers $answers, npm-retry ended with $status after $(cat "$STUB_COUNT") attempts, not $code after $attempts."
+              exit 1
+            fi
+            if [ "$attempts" -gt 1 ] && ! grep -q '^1 http fetch GET 200 https://registry.npmjs.org/sample 1ms' <<<"$output"; then
+              echo "::error::With the answers $answers, npm-retry didn't name npm's last request."
+              exit 1
+            fi
+          }
+          check "idle pass" 0 2
+          check "read pass" 0 2
+          check "reset pass" 0 2
+          check "missing" 7 1
+          check "connect" 7 1
+          check "pass" 0 1
+          check "idle" 7 4
+
+      - name: Run the real npm through it
+        run: |
+          npm-retry --version
+          logs=$(npm-retry config get logs-dir)
+          echo "npm's logs folder: $logs"
+          case "$RUNNER_OS:$logs" in
+            Windows:[A-Za-z]:/*|Linux:/*) ;;
+            *) echo "::error::npm-retry gave npm the logs folder $logs, which npm on $RUNNER_OS can't use."; exit 1 ;;
+          esac
