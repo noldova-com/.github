@@ -21,6 +21,8 @@ GitHub uses them for every repository of the organization that has no copy of it
 | [.github/workflows/move-image-label.yml](.github/workflows/move-image-label.yml) | The shared workflow that moves a label on an image already in the registry, without building again |
 | [.github/workflows/propose-pins.yml](.github/workflows/propose-pins.yml) | This repository's own workflow that proposes each new tag to the repositories that call these workflows |
 | [.github/workflows/dev-drive-test.yml](.github/workflows/dev-drive-test.yml) | This repository's own test of the shared dev-drive step's drive cases, on GitHub's Windows arm64 runner |
+| [.github/actions/npm-retry/](.github/actions/npm-retry) | The shared action that puts `npm-retry` on the PATH, which runs an npm install again when the registry drops its connection |
+| [.github/workflows/npm-retry-test.yml](.github/workflows/npm-retry-test.yml) | This repository's own test of `npm-retry`, against a stand-in npm on Linux, Windows and macOS |
 | [.github/workflows/versions.yml](.github/workflows/versions.yml) | The Node and npm versions and the runners the shared workflows use, in one place |
 
 A repository runs the shared check from its own workflow, `.github/workflows/require-linked-issue.yml`:
