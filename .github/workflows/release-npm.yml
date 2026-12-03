@@ -135,7 +135,7 @@ jobs:
           package-manager-cache: false
 
       - name: Put npm-retry on the PATH
-        uses: noldova-com/.github/.github/actions/npm-retry@NPM_RETRY_PIN # NPM_RETRY_TAG
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
 
       - name: Install the pipelines tool
         timeout-minutes: 12
@@ -379,7 +379,7 @@ jobs:
           fi
 
       - name: Put npm-retry on the PATH
-        uses: noldova-com/.github/.github/actions/npm-retry@NPM_RETRY_PIN # NPM_RETRY_TAG
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
 
       - name: Install the pipelines tool
         timeout-minutes: 12
@@ -496,7 +496,7 @@ jobs:
           path: _packages
 
       - name: Put npm-retry on the PATH
-        uses: noldova-com/.github/.github/actions/npm-retry@NPM_RETRY_PIN # NPM_RETRY_TAG
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
 
       - name: Install the pipelines tool
         timeout-minutes: 12
