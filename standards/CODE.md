@@ -83,7 +83,7 @@ Review speed and memory from the first line.
 ## Canonical values
 
 - Each package keeps its canonical values in one owner: messages, labels, protocol tokens, file extensions, environment and command names, identifiers (command ids and setting, condition and style names), key chords, built-in data tables such as key bindings and language lists, regular expressions, formatting values and policy limits.
-- Self-evident local algorithm literals, such as incrementing by `1`, stay inline.
+- Self-evident local algorithm literals, such as incrementing by `1`, stay inline; strings, the empty one included, never do.
   Timeouts and size limits always have names.
 - Semantic alternatives use enums or concrete value objects; enums own their values.
 - Exceptions take their text from the owner or a diagnostic template; never duplicate owned text.
