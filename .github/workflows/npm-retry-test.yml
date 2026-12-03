@@ -118,12 +118,12 @@ jobs:
           base=${TMPDIR:-/tmp}
           base=${base%/}
           if [ "$RUNNER_OS" = Windows ]; then
-            base=$(cygpath -w "$base")
-            logs=${logs//\//\}
+            base=$(cygpath -m "$base")
+            logs=${logs//\\//}
           fi
           echo "npm's logs folder: $logs, the shell's temporary folder: $base"
           shopt -s nocasematch
           case "$logs" in
-            "$base"[/\]tmp.*) ;;
+            "$base"/tmp.*) ;;
             *) echo "::error::npm-retry gave npm the logs folder $logs, which isn't inside the shell's temporary folder $base."; exit 1 ;;
           esac
