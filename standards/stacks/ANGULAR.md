@@ -16,6 +16,7 @@ It adds to [CODE.md](../CODE.md), [TESTING.md](../TESTING.md), [UI.md](../UI.md)
 - A component pairs `<name>.component.ts` and `<name>.component.html` through `templateUrl`; `<Name>Component` lives under `src/app/components/<name>/`.
 - A subordinate component shares its owner's folder, and its file name starts with the folder name, such as `menu-item.component.ts` in `menu/`.
 - An `@Injectable` class named `<Name>Service` lives in `<name>.service.ts`, and every `.service.ts` file holds one.
+  A class that isn't injectable stays out of `services/` and lives in the concept folder of its role, such as `models/`.
 - Styles live in `<name>.component.css` through `styleUrl`.
 - Selectors start with the project's prefix (`nol` in the components library), and a feature's selectors with the project's prefix and the feature's id; complete selector names are unique.
 - Templates reach the package's text through a `resources` field, and a part with its own `<Name>Resources` reaches that through a `partResources` field.

@@ -161,8 +161,8 @@ public constructor(
 - Tests mirror source paths under `tests/`, replacing `.ts` with `.test.ts` and keeping role suffixes:
 
 ```text
-src/services/snapshot-tracker.ts
-tests/services/snapshot-tracker.test.ts
+src/services/snapshot-tracker.service.ts
+tests/services/snapshot-tracker.service.test.ts
 ```
 
 - A test of what a module leaves out of its exports imports the module as a namespace (`import * as api from "…"`) and checks the names it holds.
