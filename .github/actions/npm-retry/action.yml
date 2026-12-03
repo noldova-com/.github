@@ -2,7 +2,7 @@ name: Run npm again after a dropped connection
 description: >-
   Puts npm-retry on the job's PATH, so a later bash step runs npm-retry ci, or npm-retry install, in place of npm.
   npm-retry runs npm with the same arguments and runs it again after 5, 30 and 60 seconds, within 600 seconds, when npm ends on
-  EIDLETIMEOUT, or on ETIMEDOUT or ECONNRESET while reading, which npm's own fetch retries don't cover; any other failure ends it at once.
+  EIDLETIMEOUT, on ETIMEDOUT or ECONNRESET while reading, or on ENOTFOUND from a registry lookup, which npm's own fetch retries don't cover; any other failure ends it at once.
   NPM_RETRY_PAUSES, whole seconds separated by spaces, and NPM_RETRY_LIMIT, whole seconds, replace the pauses and the limit.
 runs:
   using: composite

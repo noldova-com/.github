@@ -91,8 +91,8 @@ jobs:
 - Every npm install the shared workflows' own steps run goes through `npm-retry`, from the shared action `.github/actions/npm-retry` pinned by SHA: the pipelines tool's install in a target's job, "Separate test" and "End-to-end test", and in propose-pins, release-npm, relock-dependent and update-dependents; the release tool's; and `npm ci` in release-npm's build, relock-dependent and flake-proof.
   docs-image puts `npm-retry` on the PATH for its caller's `build` command, which runs it only where that command says `npm-retry ci`.
   The npm commands the pipelines tool runs itself, such as its relock, update-dependents' lock and its build step's install, don't go through it yet (noldova-com/tools#83).
-  When npm fails because the registry dropped its connection, `npm-retry` runs the same command again after 5, then 30, then 60 seconds, within 10 minutes.
-  It retries only when npm's log holds `error code EIDLETIMEOUT`, or `error code ETIMEDOUT` or `ECONNRESET` together with `error syscall read` or `error network aborted`: a read that stalled after the connection was made.
+  When npm fails because the registry dropped its connection or its name couldn't be looked up, `npm-retry` runs the same command again after 5, then 30, then 60 seconds, within 10 minutes.
+  It retries only when npm's log holds `error code EIDLETIMEOUT`, or `error code ETIMEDOUT` or `ECONNRESET` together with `error syscall read` or `error network aborted`, a read that stalled after the connection was made, or `error code ENOTFOUND` together with `error syscall getaddrinfo`, a registry name the runner couldn't look up.
   Every other failure, a timeout while connecting among them, ends at once with npm's exit code.
   Before each new try, the log names the last five requests npm made, and each try writes its log to a folder of its own through `npm_config_logs_dir`.
   A job's own `timeout-minutes` still bounds it: release-npm's build and relock-dependent, which each run two installs within 20 minutes, fail at that limit if both keep dropping.
