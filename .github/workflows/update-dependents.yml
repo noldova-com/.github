@@ -81,6 +81,9 @@ jobs:
           node-version: ${{ needs.versions.outputs.node-version }}
           package-manager-cache: false
 
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@NPM_RETRY_PIN # NPM_RETRY_TAG
+
       - name: Install the pipelines tool
         timeout-minutes: 12
         env:
@@ -89,7 +92,7 @@ jobs:
           npm_config_fetch_retry_mintimeout: '20000'
           npm_config_fetch_retry_maxtimeout: '120000'
         run: |
-          npm install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund "$PIPELINES_TOOL"
+          npm-retry install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund "$PIPELINES_TOOL"
           echo "$RUNNER_TEMP/pipelines-tool/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Check the toolchain
