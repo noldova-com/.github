@@ -56,9 +56,9 @@ public override readonly name: string = "ArgumentException";
 - Beyond these, a catalog's class and the scripts' file, below, there are no resource directories or parallel classes.
 - Methods that compose a message start with `format` and combine owned text with runtime values.
 - Code left out of packaged builds, such as a component catalog, keeps its strings in its own resources class beside it, reached only from that code, because a bundler cannot drop members of a class the packaged build still uses.
-- Empty values, ES module specifiers, declarations and configuration keep their required language and toolchain form.
+- ES module specifiers, declarations and configuration keep their required language and toolchain form.
 - A repository's root `scripts/` keep their strings and named numbers in one `scripts/resources.ts`, one `Resources` class of the same form as a package's.
-  The scripts run before the install, so the file imports nothing and writes an empty string as `''`.
+  The scripts run before the install, so the file imports nothing and holds the empty string as `Resources.empty`.
   A package's own build script, beside the package, reads from that package's `Resources`, not from the scripts' file.
 
 ## Files and folders
