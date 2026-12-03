@@ -98,6 +98,6 @@ jobs:
           logs=$(npm-retry config get logs-dir)
           echo "npm's logs folder: $logs"
           case "$RUNNER_OS:$logs" in
-            Windows:[A-Za-z]:/*|Linux:/*) ;;
+            Windows:[A-Za-z]:[/\\]*|Linux:/*) ;;
             *) echo "::error::npm-retry gave npm the logs folder $logs, which npm on $RUNNER_OS can't use."; exit 1 ;;
           esac
