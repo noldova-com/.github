@@ -391,6 +391,9 @@ jobs:
           SHARD: ${{ matrix.parts > 1 && format('--shard={0}/{1}', matrix.part, matrix.parts) || '' }}
         run: npm run build
 
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
+
       - name: Install the pipelines tool
         timeout-minutes: 12
         env:
@@ -407,7 +410,7 @@ jobs:
             cp _packages/*.tgz "$RUNNER_TEMP/pipelines-archives/"
             tool="$(echo "$RUNNER_TEMP"/pipelines-archives/*.tgz)"
           fi
-          npm install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund $tool
+          npm-retry install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund $tool
           echo "$RUNNER_TEMP/pipelines-tool/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Check the toolchain
@@ -616,6 +619,9 @@ jobs:
       - name: Build the packages
         run: npm run build
 
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
+
       - name: Install the pipelines tool
         timeout-minutes: 12
         env:
@@ -632,7 +638,7 @@ jobs:
             cp _packages/*.tgz "$RUNNER_TEMP/pipelines-archives/"
             tool="$(echo "$RUNNER_TEMP"/pipelines-archives/*.tgz)"
           fi
-          npm install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund $tool
+          npm-retry install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund $tool
           echo "$RUNNER_TEMP/pipelines-tool/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Check the toolchain
@@ -723,6 +729,9 @@ jobs:
       - name: Build the packages
         run: npm run build
 
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
+
       - name: Install the pipelines tool
         timeout-minutes: 12
         env:
@@ -739,7 +748,7 @@ jobs:
             cp _packages/*.tgz "$RUNNER_TEMP/pipelines-archives/"
             tool="$(echo "$RUNNER_TEMP"/pipelines-archives/*.tgz)"
           fi
-          npm install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund $tool
+          npm-retry install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund $tool
           echo "$RUNNER_TEMP/pipelines-tool/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Check the toolchain

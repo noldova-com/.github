@@ -134,6 +134,9 @@ jobs:
           node-version: ${{ needs.versions.outputs.node-version }}
           package-manager-cache: false
 
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
+
       - name: Install the pipelines tool
         timeout-minutes: 12
         env:
@@ -142,7 +145,7 @@ jobs:
           npm_config_fetch_retry_mintimeout: '20000'
           npm_config_fetch_retry_maxtimeout: '120000'
         run: |
-          npm install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund "$RELEASE_TOOL"
+          npm-retry install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund "$RELEASE_TOOL"
           echo "$RUNNER_TEMP/pipelines-tool/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Check that the commit is on main and has the version
@@ -375,6 +378,9 @@ jobs:
             test "$(npm --version)" = "$NPM_VERSION"
           fi
 
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
+
       - name: Install the pipelines tool
         timeout-minutes: 12
         env:
@@ -383,7 +389,7 @@ jobs:
           npm_config_fetch_retry_mintimeout: '20000'
           npm_config_fetch_retry_maxtimeout: '120000'
         run: |
-          npm install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund "$RELEASE_TOOL"
+          npm-retry install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund "$RELEASE_TOOL"
           echo "$RUNNER_TEMP/pipelines-tool/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Check that the commit is on main and has the version
@@ -394,7 +400,7 @@ jobs:
 
       - name: Install the dependencies
         run: |
-          npm ci --no-audit --no-fund
+          npm-retry ci --no-audit --no-fund
           for script in preinstall install postinstall prepare; do
             npm run "$script" --if-present
           done
@@ -489,6 +495,9 @@ jobs:
           name: archives
           path: _packages
 
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
+
       - name: Install the pipelines tool
         timeout-minutes: 12
         env:
@@ -497,7 +506,7 @@ jobs:
           npm_config_fetch_retry_mintimeout: '20000'
           npm_config_fetch_retry_maxtimeout: '120000'
         run: |
-          npm install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund "$RELEASE_TOOL"
+          npm-retry install --prefix "$RUNNER_TEMP/pipelines-tool" --registry https://registry.npmjs.org/ --no-audit --no-fund "$RELEASE_TOOL"
           echo "$RUNNER_TEMP/pipelines-tool/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Publish the packages

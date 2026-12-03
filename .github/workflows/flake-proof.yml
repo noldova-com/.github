@@ -242,9 +242,12 @@ jobs:
               process.exit(1);
             }'
 
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
+
       - name: Install the dependencies
         run: |
-          npm ci --no-audit --no-fund
+          npm-retry ci --no-audit --no-fund
           for script in preinstall install postinstall prepare; do
             npm run "$script" --if-present
           done
