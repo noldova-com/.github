@@ -8,8 +8,9 @@ name: npm retry test
 
 # Runs the npm-retry action's script against a stand-in npm on Linux, Windows and macOS. Each failing answer exits with a code of its own, so
 # every case checks that npm-retry ends with the last try's code: retried and then passed for an idle connection (also with CRLF lines), a read
-# that timed out (CRLF) and a reset connection; ended at once for E404 and a timeout while connecting, and for E404 after a retry; ended once
-# its pauses are spent, with the default pauses and with fewer or none; ended when the next pause would pass its limit; and refused settings.
+# that timed out (CRLF), a reset connection and a registry lookup that failed; ended at once for E404, a timeout while connecting and
+# ENOTFOUND from another call, and for E404 after a retry; ended once its pauses are spent, with the default pauses and with fewer or none;
+# ended when the next pause would pass its limit; and refused settings.
 # Then the real npm runs through it, and the logs folder it gets must lie inside the shell's temporary folder.
 on:
   pull_request:
@@ -65,6 +66,8 @@ jobs:
             read) printf '2 error code ETIMEDOUT\r\n3 error syscall read\r\n' >> "$log" ;;
             reset) printf '2 error code ECONNRESET\n3 error network aborted\n' >> "$log" ;;
             connect) printf '2 error code ETIMEDOUT\n3 error syscall connect\n' >> "$log" ;;
+            lookup) printf '2 error code ENOTFOUND\n3 error syscall getaddrinfo\n' >> "$log" ;;
+            unfound) printf '2 error code ENOTFOUND\n3 error syscall connect\n' >> "$log" ;;
             missing) printf '2 error code E404\n' >> "$log" ;;
           esac
           printf '4 verbose exit %s\n' "$code" >> "$log"
@@ -102,12 +105,14 @@ jobs:
           check "reset:14 pass" 0 2
           check "missing:15" 15 1
           check "connect:16" 16 1
+          check "lookup:17 pass" 0 2 "or a registry name it couldn't look up"
+          check "unfound:18" 18 1
           check "pass" 0 1
           check "idle:11 missing:15" 15 2
           check "idle:11 idle:12 idle:13 idle:14" 14 4 "runs again in 60 seconds"
           check "idle:11 idle:12 idle:13" 12 2 "" NPM_RETRY_PAUSES=1
           check "idle:11 idle:12" 11 1 "" NPM_RETRY_PAUSES=
-          check "idle:11 idle:12 idle:13" 12 2 "::error::npm ci stopped on a dropped connection again, and another try would run past 600 seconds" NPM_RETRY_PAUSES="0 1000" NPM_RETRY_LIMIT=600
+          check "idle:11 idle:12 idle:13" 12 2 "::error::npm ci stopped on a network failure npm doesn't retry again, and another try would run past 600 seconds" NPM_RETRY_PAUSES="0 1000" NPM_RETRY_LIMIT=600
           check "pass" 2 0 "::error::NPM_RETRY_PAUSES and NPM_RETRY_LIMIT must be whole seconds" NPM_RETRY_LIMIT=ten
           check "pass" 2 0 "::error::NPM_RETRY_PAUSES and NPM_RETRY_LIMIT must be whole seconds" NPM_RETRY_PAUSES="5 -1"
           check "pass" 2 0 "::error::NPM_RETRY_PAUSES and NPM_RETRY_LIMIT must be whole seconds" NPM_RETRY_LIMIT=010

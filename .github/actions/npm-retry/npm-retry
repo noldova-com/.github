@@ -5,8 +5,9 @@
 # This source code is licensed under the license found in the
 # LICENSE file in the root directory of this source tree.
 
-# Runs npm with its arguments, and runs it again after 5, 30 and 60 seconds, within 600 seconds, when it ends on a connection npm doesn't
-# retry itself: EIDLETIMEOUT, or ETIMEDOUT or ECONNRESET while reading (syscall read or network aborted), the list desktop's npm-ci.ts uses.
+# Runs npm with its arguments, and runs it again after 5, 30 and 60 seconds, within 600 seconds, when it ends on a network failure npm doesn't
+# retry itself: EIDLETIMEOUT, ETIMEDOUT or ECONNRESET while reading (syscall read or network aborted), or ENOTFOUND on a registry lookup
+# (syscall getaddrinfo), the list desktop's npm-ci.ts uses.
 # Each attempt writes npm's log to a folder of its own, which this reads; any other failure ends it at once with npm's exit code.
 # NPM_RETRY_PAUSES, whole seconds separated by spaces, and NPM_RETRY_LIMIT, whole seconds, replace the pauses and the limit; a number
 # with a leading zero is refused, since bash would read it as octal.
@@ -38,7 +39,8 @@ attempt() {
 }
 
 dropped() {
-  grep -Eq $'^[0-9]+ error code EIDLETIMEOUT\r?$' <<<"$log" || { grep -Eq $'^[0-9]+ error code (ETIMEDOUT|ECONNRESET)\r?$' <<<"$log" && grep -Eq $'^[0-9]+ error (syscall read|network aborted)\r?$' <<<"$log"; }
+  grep -Eq $'^[0-9]+ error code EIDLETIMEOUT\r?$' <<<"$log" || { grep -Eq $'^[0-9]+ error code (ETIMEDOUT|ECONNRESET)\r?$' <<<"$log" && grep -Eq $'^[0-9]+ error (syscall read|network aborted)\r?$' <<<"$log"; } ||
+    { grep -Eq $'^[0-9]+ error code ENOTFOUND\r?$' <<<"$log" && grep -Eq $'^[0-9]+ error syscall getaddrinfo\r?$' <<<"$log"; }
 }
 
 attempt "$@"
@@ -47,10 +49,10 @@ for pause in ${pauses[@]+"${pauses[@]}"}; do
     exit "$status"
   fi
   if (( SECONDS - start + pause > limit )); then
-    echo "::error::npm $1 stopped on a dropped connection again, and another try would run past $limit seconds, so it fails."
+    echo "::error::npm $1 stopped on a network failure npm doesn't retry again, and another try would run past $limit seconds, so it fails."
     exit "$status"
   fi
-  echo "npm $1 stopped on a read that stalled or a connection that was reset or went idle, which npm doesn't retry, so it runs again in $pause seconds. Its last requests:"
+  echo "npm $1 stopped on a read that stalled, a connection that was reset or went idle, or a registry name it couldn't look up, which npm doesn't retry, so it runs again in $pause seconds. Its last requests:"
   grep -E '^[0-9]+ http fetch ' <<<"$log" | tail -n 5
   sleep "$pause"
   attempt "$@"
