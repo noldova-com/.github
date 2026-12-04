@@ -143,6 +143,17 @@ const label = isShort
   : longLabel;
 ```
 
+- A method chain that doesn't fit on one line puts each call after the first on its own line, starting with its `.`, one level deeper than the first line.
+  The first line holds the value the chain works on, a name alone or the call that makes it; every later call of the chain gets its own line, the last one included.
+  A call inside an argument, such as in an arrow function's body, stays with that argument.
+
+```ts
+this.sourcePaths = Enumerable.from(data.sources)
+  .select(t => resolve(mapDirectory, data.sourceRoot ?? String.empty, t))
+  .select(t => t.replaceAll(Resources.windowsDirectorySeparator, Resources.directorySeparator))
+  .toList();
+```
+
 - Imports are grouped by origin, with one blank line between non-empty groups and none within a group:
   1. host built-in modules, such as `node:fs/promises`;
   2. package imports, scoped and external;
