@@ -129,8 +129,10 @@ public constructor(
 }
 ```
 
-- When a condition or expression breaks across lines, a binary operator (`&&`, `||`, `??`, `===`, `+` and the like) ends the line before; the next line never starts with one.
-  A broken conditional expression is the exception: its `?` and `:` begin their lines.
+- When a value expression breaks across lines, the operator at the break ends the line before the break, and the next line never starts with one.
+  This covers the logical operators (`&&`, `||`, `??`), equality and comparison, arithmetic and string `+`, `in`, `instanceof`, and assignment and arrow (`=`, compound assignments, `=>`).
+  Three breaks start the next line instead: a broken conditional expression's `?` and `:`, a conditional type's `?` and `:`, and a method chain's `.` or `?.`, as below.
+  Type operators (`|`, `&`), `as` and `satisfies` keep the repository's current form.
 
 ```ts
 if (valueCount !== minimum &&
@@ -138,6 +140,8 @@ if (valueCount !== minimum &&
   valueCount !== fallback)
   return;
 
+const message = prefix +
+  name;
 const label = isShort
   ? shortLabel
   : longLabel;
