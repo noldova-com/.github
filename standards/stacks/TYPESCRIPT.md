@@ -148,7 +148,7 @@ const label = isShort
 ```
 
 - A method chain that would pass 160 columns on one line breaks before each of its calls, each break starting a line with its `.` or `?.`, one level deeper than the first line; every call gets its own line, the last one included.
-  The first line holds the value the chain works on: a variable, parameter or property alone (`filters`, `this.classResults`), a parenthesized expression such as `(await readAsync())`, or a call on a class or module that makes the value (`Enumerable.from(data.sources)`, `Object.entries(map)`).
+  The first line holds the value the chain works on: a variable, parameter or property alone (`filters`, `this.classResults`), a parenthesized expression such as `(await readAsync())`, or a call on a class, a module, `this` or `super` that makes the value (`Enumerable.from(data.sources)`, `Object.entries(map)`, `this.readItems()`).
   So `values.filter(...)` breaks after `values`, while `Enumerable.from(...)` stays on the first line.
   A property read between calls stays with the call it leads to (`.parent.toList()`), and a call inside an argument, such as in an arrow function's body, stays with that argument.
   A chain whose calls all fit on its first line, with only its last argument spanning lines, such as an array, object or arrow function body, stays as it is: `expect(rows).toEqual([` with the items below.
