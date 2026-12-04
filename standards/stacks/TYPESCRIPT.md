@@ -151,6 +151,7 @@ const label = isShort
   The first line holds the value the chain works on: a variable, parameter or property alone (`filters`, `this.classResults`), a parenthesized expression such as `(await readAsync())`, or a call on a class or module that makes the value (`Enumerable.from(data.sources)`, `Object.entries(map)`).
   So `values.filter(...)` breaks after `values`, while `Enumerable.from(...)` stays on the first line.
   A property read between calls stays with the call it leads to (`.parent.toList()`), and a call inside an argument, such as in an arrow function's body, stays with that argument.
+
 ```ts
 this.sourcePaths = Enumerable.from(data.sources)
   .select(t => resolve(mapDirectory, data.sourceRoot ?? String.empty, t))
