@@ -133,7 +133,7 @@ public constructor(
   This covers the logical operators (`&&`, `||`, `??`), equality and comparison, arithmetic and string `+`, `in`, `instanceof`, and assignment and arrow (`=`, compound assignments, `=>`).
   Three breaks start the next line instead: a broken conditional expression's `?` and `:`, a conditional type's `?` and `:`, and a method chain's `.` or `?.`, as below.
   Type operators (`|`, `&`), `as` and `satisfies` keep the repository's current form.
-- A condition that doesn't fit on one line puts each operand of its outermost `&&` or `||` on its own line, the operator ending the line before.
+- A condition that would pass 160 columns on one line, or that already breaks, puts each operand of its outermost `&&` or `||` on its own line, the operator ending the line before.
   In a mixed condition such as `a || b && c || d`, the breaks go at the outer `||` and `b && c` stays on one line; a parenthesized group that itself breaks follows the same rule one level deeper.
 
 ```ts
