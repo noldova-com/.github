@@ -147,10 +147,10 @@ const label = isShort
   : longLabel;
 ```
 
-- A method chain that doesn't fit on one line puts each call after the first on its own line, starting with its `.`, one level deeper than the first line.
-  The first line holds the value the chain works on, a name alone or the call that makes it; every later call of the chain gets its own line, the last one included.
-  A call inside an argument, such as in an arrow function's body, stays with that argument.
-
+- A method chain that would pass 160 columns on one line breaks before each of its calls, each break starting a line with its `.` or `?.`, one level deeper than the first line; every call gets its own line, the last one included.
+  The first line holds the value the chain works on: a variable, parameter or property alone (`filters`, `this.classResults`), a parenthesized expression such as `(await readAsync())`, or a call on a class or module that makes the value (`Enumerable.from(data.sources)`, `Object.entries(map)`).
+  So `values.filter(...)` breaks after `values`, while `Enumerable.from(...)` stays on the first line.
+  A property read between calls stays with the call it leads to (`.parent.toList()`), and a call inside an argument, such as in an arrow function's body, stays with that argument.
 ```ts
 this.sourcePaths = Enumerable.from(data.sources)
   .select(t => resolve(mapDirectory, data.sourceRoot ?? String.empty, t))
