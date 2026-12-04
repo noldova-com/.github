@@ -129,6 +129,37 @@ public constructor(
 }
 ```
 
+- When a value expression breaks across lines, the operator at the break ends the line before the break, and the next line never starts with one.
+  This covers the logical operators (`&&`, `||`, `??`), equality and comparison, arithmetic and string `+`, `in`, `instanceof`, and assignment and arrow (`=`, compound assignments, `=>`).
+  Three breaks start the next line instead: a broken conditional expression's `?` and `:`, a conditional type's `?` and `:`, and a method chain's `.` or `?.`, as below.
+  Type operators (`|`, `&`), `as` and `satisfies` keep the repository's current form.
+
+```ts
+if (valueCount !== minimum &&
+  valueCount !== maximum &&
+  valueCount !== fallback)
+  return;
+
+const message = prefix +
+  name;
+const label = isShort
+  ? shortLabel
+  : longLabel;
+```
+
+- A method chain that would pass 160 columns on one line breaks before each of its calls, each break starting a line with its `.` or `?.`, one level deeper than the first line; every call gets its own line, the last one included.
+  The first line holds the value the chain works on: a variable, parameter or property alone (`filters`, `this.classResults`), a parenthesized expression such as `(await readAsync())`, or a call on a class, a module, `this` or `super` that makes the value (`Enumerable.from(data.sources)`, `Object.entries(map)`, `this.readItems()`).
+  So `values.filter(...)` breaks after `values`, while `Enumerable.from(...)` stays on the first line.
+  A property read between calls stays with the call it leads to (`.parent.toList()`), and a call inside an argument, such as in an arrow function's body, stays with that argument.
+  A chain whose calls all fit on its first line, with only its last argument spanning lines, such as an array, object or arrow function body, stays as it is: `expect(rows).toEqual([` with the items below.
+
+```ts
+this.sourcePaths = Enumerable.from(data.sources)
+  .select(t => resolve(mapDirectory, data.sourceRoot ?? String.empty, t))
+  .select(t => t.replaceAll(Resources.windowsDirectorySeparator, Resources.directorySeparator))
+  .toList();
+```
+
 - Imports are grouped by origin, with one blank line between non-empty groups and none within a group:
   1. host built-in modules, such as `node:fs/promises`;
   2. package imports, scoped and external;
