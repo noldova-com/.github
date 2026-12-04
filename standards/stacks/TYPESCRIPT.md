@@ -133,8 +133,11 @@ public constructor(
   This covers the logical operators (`&&`, `||`, `??`), equality and comparison, arithmetic and string `+`, `in`, `instanceof`, and assignment and arrow (`=`, compound assignments, `=>`).
   Three breaks start the next line instead: a broken conditional expression's `?` and `:`, a conditional type's `?` and `:`, and a method chain's `.` or `?.`, as below.
   Type operators (`|`, `&`), `as` and `satisfies` keep the repository's current form.
-- A condition that would pass 160 columns on one line, or that already breaks, puts each operand of its outermost `&&` or `||` on its own line, the operator ending the line before.
-  In a mixed condition such as `a || b && c || d`, the breaks go at the outer `||` and `b && c` stays on one line; a parenthesized group that itself breaks follows the same rule one level deeper.
+- A logical expression, a run of `&&` or `||` operands, that would pass 160 columns on one line or that already breaks between its operands puts each operand of its outermost `&&` or `||` on its own line, each operator ending its line.
+  This holds wherever the expression stands: an `if` or loop condition, a `return`, an assignment, a fallback such as `items || []`, an argument, an arrow function's body or a ternary's test.
+  The first operand stays where the expression starts, and every later operand starts one level deeper than that line.
+  In a mixed expression such as `a || b && c || d`, the breaks go at the outer `||` and `b && c` stays on one line; if `b && c` alone would pass 160 columns, it is wrapped in parentheses, and a parenthesized operand that breaks follows the same rule, its operands one level deeper than the line its `(` is on.
+  An operand that breaks inside itself, such as a long chain or a multiline last argument, breaks by its own rule, its continuation lines one level deeper than the later operands; that inner break alone doesn't make the outer expression break.
 
 ```ts
 if (valueCount !== minimum &&
@@ -142,16 +145,19 @@ if (valueCount !== minimum &&
   valueCount !== fallback)
   return;
 
-return Object.isNumber(timeoutMilliseconds) &&
-  Number.isInteger(timeoutMilliseconds) &&
-  timeoutMilliseconds > 0 &&
-  timeoutMilliseconds + Resources.testWorkerGraceMilliseconds <= Resources.maximumTimeoutMilliseconds;
-
 const message = prefix +
   name;
 const label = isShort
   ? shortLabel
   : longLabel;
+const isShown = isForced ||
+  isOpen && hasContent ||
+  isPinned;
+
+return Object.isNumber(timeoutMilliseconds) &&
+  Number.isInteger(timeoutMilliseconds) &&
+  timeoutMilliseconds > 0 &&
+  timeoutMilliseconds + Resources.testWorkerGraceMilliseconds <= Resources.maximumTimeoutMilliseconds;
 ```
 
 - A method chain that would pass 160 columns on one line breaks before each of its calls, each break starting a line with its `.` or `?.`, one level deeper than the first line; every call gets its own line, the last one included.
