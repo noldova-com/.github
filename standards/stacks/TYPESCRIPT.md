@@ -137,7 +137,8 @@ public constructor(
   This holds wherever the expression stands: an `if` or loop condition, a `return`, an assignment, a fallback such as `items || []`, an argument, an arrow function's body or a ternary's test.
   The first operand stays where the expression starts, and every later operand starts one level deeper than that line.
   In a mixed expression such as `a || b && c || d`, the breaks go at the outer `||` and `b && c` stays on one line; if `b && c` alone would pass 160 columns, it is wrapped in parentheses, and a parenthesized operand that breaks follows the same rule, its operands one level deeper than the line its `(` is on.
-  An operand that breaks inside itself, such as a long chain or a multiline last argument, breaks by its own rule, its continuation lines one level deeper than the later operands; that inner break alone doesn't make the outer expression break.
+  An operand that breaks inside itself, such as a long chain or a multiline last argument, breaks by its own rule; that inner break alone doesn't make the outer expression break.
+  When the outer expression does break, the operand's continuation lines go one level deeper than the later operands, the first operand's included.
 
 ```ts
 if (valueCount !== minimum &&
@@ -154,13 +155,18 @@ const isShown = isForced ||
   isOpen && hasContent ||
   isPinned;
 
+const hasVisible = isEnabled &&
+  Enumerable.from(items)
+    .where(t => t.isVisible)
+    .any();
+
 return Object.isNumber(timeoutMilliseconds) &&
   Number.isInteger(timeoutMilliseconds) &&
   timeoutMilliseconds > 0 &&
   timeoutMilliseconds + Resources.testWorkerGraceMilliseconds <= Resources.maximumTimeoutMilliseconds;
 ```
 
-- A method chain that would pass 160 columns on one line breaks before each of its calls, each break starting a line with its `.` or `?.`, one level deeper than the first line; every call gets its own line, the last one included.
+- A method chain that would pass 160 columns on one line breaks before each of its calls, each break starting a line with its `.` or `?.`, one level deeper than the first line, or as the logical expression rule above says when the chain is an operand of one that breaks; every call gets its own line, the last one included.
   The first line holds the value the chain works on: a variable, parameter or property alone (`filters`, `this.classResults`), a parenthesized expression such as `(await readAsync())`, or a call on a class, a module, `this` or `super` that makes the value (`Enumerable.from(data.sources)`, `Object.entries(map)`, `this.readItems()`).
   So `values.filter(...)` breaks after `values`, while `Enumerable.from(...)` stays on the first line.
   A property read between calls stays with the call it leads to (`.parent.toList()`), and a call inside an argument, such as in an arrow function's body, stays with that argument.
