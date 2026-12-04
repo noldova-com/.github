@@ -129,6 +129,20 @@ public constructor(
 }
 ```
 
+- When a condition or expression breaks across lines, a binary operator (`&&`, `||`, `??`, `===`, `+` and the like) ends the line before; the next line never starts with one.
+  A broken conditional expression is the exception: its `?` and `:` begin their lines.
+
+```ts
+if (valueCount !== minimum &&
+  valueCount !== maximum &&
+  valueCount !== fallback)
+  return;
+
+const label = isShort
+  ? shortLabel
+  : longLabel;
+```
+
 - Imports are grouped by origin, with one blank line between non-empty groups and none within a group:
   1. host built-in modules, such as `node:fs/promises`;
   2. package imports, scoped and external;
