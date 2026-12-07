@@ -44,7 +44,7 @@ public override readonly name: string = "ArgumentException";
 - Member order: public static fields first, then the other fields grouped by visibility, private, then protected, then public, statics before instance members within a group; then the constructor; then accessors and public methods; then protected methods; then private methods.
   A public static field that builds itself from its own class stays after the statics it needs, because static fields initialize in declaration order.
   Fields of one group have no blank line between them; one blank line separates groups and every other member.
-  Enum members have no blank lines between them.
+  Enum members have no blank lines between them, and the last member has no trailing comma.
   Unlike other members, declarations without a body (an interface's members, an abstract class's abstract members) have no blank line between them; one blank line separates logical groups, such as properties from methods, and comes before a member that has a doc comment.
 
 ## Canonical values
