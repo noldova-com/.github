@@ -512,7 +512,7 @@ A caller overrides any of them for its own runs:
 - A release's `publish-registry-url`, `publish-scope` and `publish-access` take a registry's https address, a scope and `public` or `restricted`.
 - A release's registry address has no trailing slash, such as `https://registry.npmjs.org`, since the publish job compares it as written to choose provenance.
 - `runs-on-<target>`, such as `runs-on-linux-arm64`, takes the `runs-on` value as JSON, such as `'"ubuntu-24.04-arm"'` or a private repository's runner group and labels.
-- A public repository's runner must be one GitHub hosts, named by one label such as `"ubuntu-24.04"`: versions.yml fails the run before the other jobs start when it isn't.
+- A public repository's runner must be one GitHub hosts, named by one label for an exact image such as `"ubuntu-24.04"`, never one ending in `-latest`: versions.yml fails the run before the other jobs start when it isn't.
 
 [move-image-label.yml](.github/workflows/move-image-label.yml) alone doesn't call versions.yml: it uses none of these settings, and names its GitHub-hosted runner itself.
 
