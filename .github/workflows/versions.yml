@@ -224,6 +224,10 @@ jobs:
               echo "::error::The $target runner $runner isn't one GitHub hosts: a public repository runs only on GitHub-hosted runners, named by one label such as \"ubuntu-24.04\"."
               exit 1
             fi
+            if [ "$IS_PRIVATE" != "true" ] && [[ "$runner" =~ -latest(-[a-z0-9.-]*)?\"$ ]]; then
+              echo "::error::The $target runner $runner names a moving image: a public repository's runner names an exact image, such as \"ubuntu-24.04\", never one containing -latest."
+              exit 1
+            fi
             chosen[$target]="$runner"
             printf 'runs-on-%s=%s\n' "$target" "$runner" >> "$GITHUB_OUTPUT"
             echo "$target: ${runner:-none}"
