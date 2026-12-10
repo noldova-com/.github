@@ -50,7 +50,7 @@ on:
         type: boolean
         default: false
       end-to-end:
-        description: Runs the repository's npm run test:<name> in a job of its own on each of end-to-end-targets, Linux x64 by default, such as e2e, after npm run build and end-to-end-prepare; on Linux under a virtual display, inside a D-Bus session with an unlocked Secret Service
+        description: Runs the repository's npm run test:<name> in a job of its own on each of end-to-end-targets, Linux x64 by default, such as e2e, after npm run build and end-to-end-prepare; on Linux under a virtual display, inside a D-Bus session with an unlocked Secret Service and a StatusNotifier tray host
         type: string
         default: ''
       end-to-end-prepare:
@@ -768,7 +768,7 @@ jobs:
         timeout-minutes: 10
         run: |
           apt=(sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
-          packages=(xvfb xauth dbus-daemon dbus-bin gnome-keyring libglib2.0-bin)
+          packages=(xvfb xauth dbus-daemon dbus-bin gnome-keyring libglib2.0-bin python3-gi)
           if ! "${apt[@]}" install -y --no-install-recommends "${packages[@]}"; then
             echo "Installing from the image's package lists failed, so they are updated first."
             "${apt[@]}" update
@@ -854,6 +854,104 @@ jobs:
               exit 1
             fi
           done
+          if ! python3 -c 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio' 2>/dev/null; then
+            echo "::error::This runner has no python3-gi, the GObject Gio for python3 that the tray host runs on."
+            exit 1
+          fi
+          # The tray host owns org.kde.StatusNotifierWatcher on the session bus and says a host is registered, so an app that shows a tray icon only
+          # when a StatusNotifier host is there, as Linux desktops have, keeps running in the tray when its last window closes. It also owns
+          # org.freedesktop.Notifications and takes each notification, as a desktop with a tray has a notification server too.
+          cat > "$RUNNER_TEMP/tray-host.py" <<'TRAY'
+          import sys
+
+          import gi
+
+          gi.require_version("Gio", "2.0")
+          from gi.repository import Gio, GLib
+
+          WATCHER = "org.kde.StatusNotifierWatcher"
+          WATCHER_PATH = "/StatusNotifierWatcher"
+          NOTIFICATIONS = "org.freedesktop.Notifications"
+          NOTIFICATIONS_PATH = "/org/freedesktop/Notifications"
+          NODE = Gio.DBusNodeInfo.new_for_xml("""<node>
+          <interface name="org.kde.StatusNotifierWatcher">
+          <method name="RegisterStatusNotifierItem"><arg name="service" type="s" direction="in"/></method>
+          <method name="RegisterStatusNotifierHost"><arg name="service" type="s" direction="in"/></method>
+          <property name="RegisteredStatusNotifierItems" type="as" access="read"/>
+          <property name="IsStatusNotifierHostRegistered" type="b" access="read"/>
+          <property name="ProtocolVersion" type="i" access="read"/>
+          <signal name="StatusNotifierItemRegistered"><arg type="s"/></signal>
+          <signal name="StatusNotifierItemUnregistered"><arg type="s"/></signal>
+          <signal name="StatusNotifierHostRegistered"/>
+          <signal name="StatusNotifierHostUnregistered"/>
+          </interface>
+          <interface name="org.freedesktop.Notifications">
+          <method name="Notify">
+          <arg name="app_name" type="s" direction="in"/><arg name="replaces_id" type="u" direction="in"/><arg name="app_icon" type="s" direction="in"/>
+          <arg name="summary" type="s" direction="in"/><arg name="body" type="s" direction="in"/><arg name="actions" type="as" direction="in"/>
+          <arg name="hints" type="a{sv}" direction="in"/><arg name="expire_timeout" type="i" direction="in"/><arg name="id" type="u" direction="out"/>
+          </method>
+          <method name="CloseNotification"><arg name="id" type="u" direction="in"/></method>
+          <method name="GetCapabilities"><arg name="capabilities" type="as" direction="out"/></method>
+          <method name="GetServerInformation">
+          <arg name="name" type="s" direction="out"/><arg name="vendor" type="s" direction="out"/>
+          <arg name="version" type="s" direction="out"/><arg name="spec_version" type="s" direction="out"/>
+          </method>
+          <signal name="NotificationClosed"><arg name="id" type="u"/><arg name="reason" type="u"/></signal>
+          <signal name="ActionInvoked"><arg name="id" type="u"/><arg name="action_key" type="s"/></signal>
+          </interface>
+          </node>""")
+          items = []
+          shown = [0]
+          loop = GLib.MainLoop()
+
+
+          def watch(connection, sender, path, interface, method, parameters, invocation):
+              service = parameters.unpack()[0]
+              if method == "RegisterStatusNotifierItem":
+                  item = sender + service if service.startswith("/") else service
+                  if item not in items:
+                      items.append(item)
+                      connection.emit_signal(None, WATCHER_PATH, WATCHER, "StatusNotifierItemRegistered", GLib.Variant("(s)", (item,)))
+              invocation.return_value(None)
+
+
+          def read(connection, sender, path, interface, name):
+              if name == "RegisteredStatusNotifierItems":
+                  return GLib.Variant("as", items)
+              if name == "IsStatusNotifierHostRegistered":
+                  return GLib.Variant("b", True)
+              return GLib.Variant("i", 0)
+
+
+          def notify(connection, sender, path, interface, method, parameters, invocation):
+              if method == "Notify":
+                  replaces = parameters.unpack()[1]
+                  if replaces == 0:
+                      shown[0] += 1
+                  invocation.return_value(GLib.Variant("(u)", (replaces or shown[0],)))
+              elif method == "CloseNotification":
+                  connection.emit_signal(None, NOTIFICATIONS_PATH, NOTIFICATIONS, "NotificationClosed", GLib.Variant("(uu)", (parameters.unpack()[0], 3)))
+                  invocation.return_value(None)
+              elif method == "GetCapabilities":
+                  invocation.return_value(GLib.Variant("(as)", (["body", "actions"],)))
+              else:
+                  invocation.return_value(GLib.Variant("(ssss)", ("noldova-test-session", "Noldova", "1.0", "1.2")))
+
+
+          def lose(connection, name):
+              loop.quit()
+
+
+          bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+          register = getattr(bus, "register_object_with_closures2", bus.register_object)
+          register(WATCHER_PATH, NODE.lookup_interface(WATCHER), watch, read, None)
+          register(NOTIFICATIONS_PATH, NODE.lookup_interface(NOTIFICATIONS), notify, None, None)
+          for name in (WATCHER, NOTIFICATIONS):
+              Gio.bus_own_name_on_connection(bus, name, Gio.BusNameOwnerFlags.DO_NOT_QUEUE, None, lose)
+          loop.run()
+          sys.exit(1)
+          TRAY
           mkdir -p "$RUNNER_TEMP/keyring-data/keyrings"
           mkdir -m 700 "$RUNNER_TEMP/keyring-control"
           printf login > "$RUNNER_TEMP/keyring-data/keyrings/default"
@@ -882,7 +980,7 @@ jobs:
           # The session bus and the keyring are the test's own children, in the foreground, and the test's shell ends only once both have ended after it:
           # a keyring that forked into the background outlived the test, and dbus-run-session returns without waiting for the bus it stops.
           # A daemon still running five seconds after TERM is killed, so a slow one can't turn a finished test into a job timeout.
-          DISPLAY=":$display" timeout --kill-after=30 "$limit" sh -c 'stop() { kill "$keyring" "$bus" 2>/dev/null; for tick in 1 2 3 4 5 6 7 8 9 10; do ps -o stat= -p "$keyring,$bus" | grep -qv "^Z" || break; sleep 0.5; done; kill -KILL "$keyring" "$bus" 2>/dev/null; wait; }; mkfifo "$RUNNER_TEMP/keyring-bus"; dbus-daemon --session --nofork --print-address=3 3> "$RUNNER_TEMP/keyring-bus" & bus=$!; read -r DBUS_SESSION_BUS_ADDRESS < "$RUNNER_TEMP/keyring-bus" || { echo "::error::The session bus did not start."; wait; exit 1; }; export DBUS_SESSION_BUS_ADDRESS; echo | XDG_DATA_HOME="$RUNNER_TEMP/keyring-data" gnome-keyring-daemon --foreground --unlock --components=secrets --control-directory="$RUNNER_TEMP/keyring-control" >/dev/null & keyring=$!; gdbus wait --session --timeout 30 org.freedesktop.secrets || { echo "::error::The unlocked keyring did not take org.freedesktop.secrets on the session bus within 30 seconds."; stop; exit 1; }; status=0; npm run "test:$END_TO_END" $SHARD || status=$?; stop; exit "$status"' || status=$?
+          DISPLAY=":$display" timeout --kill-after=30 "$limit" sh -c 'tray=; stop() { kill "$keyring" "$bus" $tray 2>/dev/null; for tick in 1 2 3 4 5 6 7 8 9 10; do ps -o stat= -p "$keyring,$bus${tray:+,$tray}" | grep -qv "^Z" || break; sleep 0.5; done; kill -KILL "$keyring" "$bus" $tray 2>/dev/null; wait; }; mkfifo "$RUNNER_TEMP/keyring-bus"; dbus-daemon --session --nofork --print-address=3 3> "$RUNNER_TEMP/keyring-bus" & bus=$!; read -r DBUS_SESSION_BUS_ADDRESS < "$RUNNER_TEMP/keyring-bus" || { echo "::error::The session bus did not start."; wait; exit 1; }; export DBUS_SESSION_BUS_ADDRESS; echo | XDG_DATA_HOME="$RUNNER_TEMP/keyring-data" gnome-keyring-daemon --foreground --unlock --components=secrets --control-directory="$RUNNER_TEMP/keyring-control" >/dev/null & keyring=$!; gdbus wait --session --timeout 30 org.freedesktop.secrets || { echo "::error::The unlocked keyring did not take org.freedesktop.secrets on the session bus within 30 seconds."; stop; exit 1; }; python3 "$RUNNER_TEMP/tray-host.py" & tray=$!; { gdbus wait --session --timeout 30 org.kde.StatusNotifierWatcher && gdbus wait --session --timeout 30 org.freedesktop.Notifications; } || { echo "::error::The tray host did not take org.kde.StatusNotifierWatcher and org.freedesktop.Notifications on the session bus within 30 seconds each."; stop; exit 1; }; echo "The tray host owns org.kde.StatusNotifierWatcher and org.freedesktop.Notifications on the session bus."; status=0; npm run "test:$END_TO_END" $SHARD || status=$?; stop; exit "$status"' || status=$?
           if [ "$status" = 124 ] || [ "$status" = 137 ]; then
             echo "::error::The end-to-end test ran past its $limit seconds and was stopped, three minutes before the job's timeout."
           fi
