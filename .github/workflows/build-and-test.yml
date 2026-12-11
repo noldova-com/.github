@@ -58,7 +58,7 @@ on:
         type: string
         default: ''
       end-to-end-shards:
-        description: Splits the end-to-end test into parts, from 2 to 8, each a job of its own on each of end-to-end-targets, such as 2; the repository's npm run test:<end-to-end> takes --shard=<part>/<parts>; it needs end-to-end
+        description: Splits the end-to-end test into parts, from 2 to 8, each a job of its own, on each of end-to-end-targets, such as 2, or on the targets it names, as target=parts separated by spaces, such as 'macos-x64=2'; the repository's npm run test:<end-to-end> takes --shard=<part>/<parts>; it needs end-to-end
         type: string
         default: ''
       end-to-end-targets:
@@ -176,9 +176,23 @@ jobs:
             echo "::error::end-to-end-shards splits the end-to-end test into parts, so it needs end-to-end."
             exit 1
           fi
-          if [ -n "$END_TO_END_SHARDS" ] && [[ ! "$END_TO_END_SHARDS" =~ ^[2-8]$ ]]; then
-            echo "::error::end-to-end-shards is the end-to-end test's parts, 2 to 8, not \"$END_TO_END_SHARDS\"."
-            exit 1
+          declare -A end_to_end_counts=()
+          end_to_end_count=1
+          if [[ "$END_TO_END_SHARDS" =~ ^[2-8]$ ]]; then
+            end_to_end_count=$END_TO_END_SHARDS
+          elif [ -n "$END_TO_END_SHARDS" ]; then
+            read -ra pairs <<< "$END_TO_END_SHARDS"
+            for pair in "${pairs[@]}"; do
+              if [[ ! "$pair" =~ ^([a-z]+-[a-z0-9]+)=([2-8])$ ]]; then
+                echo "::error::end-to-end-shards is the end-to-end test's parts, 2 to 8, on every target, such as 2, or targets and their parts, such as macos-x64=2, not \"$pair\"."
+                exit 1
+              fi
+              if [ -n "${end_to_end_counts[${BASH_REMATCH[1]}]:-}" ]; then
+                echo "::error::end-to-end-shards names ${BASH_REMATCH[1]} twice."
+                exit 1
+              fi
+              end_to_end_counts[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+            done
           fi
           if [ "$END_TO_END_TARGETS" != linux-x64 ] && [ -z "$END_TO_END" ]; then
             echo "::error::end-to-end-targets names where the end-to-end test runs, so it needs end-to-end."
@@ -281,7 +295,6 @@ jobs:
               exit 1
             fi
             declare -A chosen=()
-            count=${END_TO_END_SHARDS:-1}
             entries=()
             runners=()
             for target in "${end_to_end_targets[@]}"; do
@@ -294,6 +307,8 @@ jobs:
                 exit 1
               fi
               chosen[$target]=1
+              count=${end_to_end_counts[$target]:-$end_to_end_count}
+              unset "end_to_end_counts[$target]"
               for ((part = 1; part <= count; part++)); do
                 label=${named[$target]}
                 if [ "$END_TO_END_TARGETS" = linux-x64 ]; then
@@ -305,6 +320,10 @@ jobs:
                 runners+=("\"$label\":\"$target\"")
               done
             done
+            if [ "${#end_to_end_counts[@]}" -gt 0 ]; then
+              echo "::error::end-to-end-shards names ${!end_to_end_counts[*]}, which end-to-end-targets doesn't list."
+              exit 1
+            fi
             end_to_end_parts="[$(IFS=,; echo "${entries[*]}")]"
             end_to_end_runners="{$(IFS=,; echo "${runners[*]}")}"
             echo "end-to-end-parts=$end_to_end_parts" >> "$GITHUB_OUTPUT"
