@@ -88,7 +88,7 @@ env:
   npm_config_ignore_scripts: 'true'
   RELEASE_VERSION: ${{ inputs.version }}
   RELEASE_COMMIT: ${{ inputs.commit }}
-  RELEASE_TOOL: '@noldova/tools.pipelines.github@0.0.30'
+  RELEASE_TOOL: '@noldova/tools.pipelines.github@0.0.31'
 
 jobs:
   versions:
