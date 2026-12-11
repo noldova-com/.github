@@ -50,7 +50,7 @@ defaults:
 
 env:
   npm_config_ignore_scripts: 'true'
-  PIPELINES_TOOL: '@noldova/tools.pipelines.github@0.0.30'
+  PIPELINES_TOOL: '@noldova/tools.pipelines.github@0.0.31'
 
 jobs:
   versions:

@@ -45,6 +45,10 @@ on:
         description: Overrides the days versions.yml keeps the addons, 1 to 90; the checked archives the publish job takes are kept 35 days whatever it says
         type: string
         default: ''
+      publish-timeout-minutes:
+        description: The minutes the publish job may take, which a repository with many packages raises
+        type: number
+        default: 20
       runs-on-linux-x64:
         description: Overrides the Linux x64 runner, as the JSON runs-on takes
         type: string
@@ -84,7 +88,7 @@ env:
   npm_config_ignore_scripts: 'true'
   RELEASE_VERSION: ${{ inputs.version }}
   RELEASE_COMMIT: ${{ inputs.commit }}
-  RELEASE_TOOL: '@noldova/tools.pipelines.github@0.0.30'
+  RELEASE_TOOL: '@noldova/tools.pipelines.github@0.0.31'
 
 jobs:
   versions:
@@ -458,7 +462,7 @@ jobs:
     needs: [versions, build]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.publish-timeout-minutes }}
     env: *release-registry
     environment: ${{ inputs.environment }}
     permissions:
