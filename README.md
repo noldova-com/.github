@@ -177,6 +177,7 @@ jobs:
   A public repository's packages on npm's registry get provenance either way, as [Verifying a release](#verifying-a-release) says.
 - The caller grants `contents: write` and `id-token: write`, since a called job gets no permission its caller didn't grant.
 - The publish job runs in the caller's environment, which an environment that needs approval approves; an environment name that doesn't exist yet is created on first use, with no protection.
+- The publish job may take 20 minutes, which `publish-timeout-minutes` raises: `pipelines publish` publishes the packages one at a time and tries a publish again up to three times, after 30, 60 and 90 seconds, when npm couldn't record its provenance in Sigstore's transparency log, so each package may add 3 minutes, and a repository with many packages raises it, such as 50 minutes for 10 packages.
 - The release never deletes a version it published.
 
 ### Native addons
