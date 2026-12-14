@@ -1,0 +1,99 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Add to board
+
+# Adds a new, reopened or transferred issue to the organization's board, and in a private repository a new or reopened pull request too. The
+# token it gets can do more than that, and public repositories call it, so it has no permissions of its own, checks nothing out, runs no
+# action, takes nothing from the event but the issue's or pull request's node id and whether the repository is private, and gives the token
+# only to the step that calls the API. In a public repository it runs only for an issues event, which takes the workflow from the default
+# branch and brings no pull request's code near the token.
+on:
+  workflow_call:
+    secrets:
+      board-token:
+        description: A token that may add items to the organization's board
+        required: true
+
+permissions: {}
+
+jobs:
+  add-to-board:
+    name: Add to board
+    # Always GitHub's own runner, so the token never reaches a machine that other jobs use.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Add the issue or pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.board-token }}
+          BOARD_OWNER: noldova-com
+          BOARD_NUMBER: 7
+          # A transferred issue has a new node id in the repository it went to.
+          CONTENT_ID: ${{ github.event.changes.new_issue.node_id || github.event.issue.node_id || github.event.pull_request.node_id }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_EVENT_NAME" != issues && ! ("$GITHUB_EVENT_NAME" == pull_request_target && "$IS_PRIVATE" == true) ]]; then
+            echo '::error::Run this workflow for an issues event, or in a private repository for a pull_request_target event.'
+            exit 1
+          fi
+
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::The board token is empty. Pass the organization secret to this workflow as board-token.'
+            exit 1
+          fi
+
+          if [[ -z "$CONTENT_ID" ]]; then
+            echo '::error::The event names no issue or pull request.'
+            exit 1
+          fi
+
+          # GitHub's GraphQL API can fail on its own side for a moment: an HTTP 5xx, "Something went wrong while executing your query", or no
+          # answer within 30 seconds. Such a failure is tried again, 3 tries in all, 5 and then 15 seconds apart; any other, such as a 4xx or a
+          # missing permission, ends the job at once. Adding an item that is already on the board changes nothing, so a second try is safe.
+          # Only a try that succeeds prints its answer: on a failure gh writes the response's body to stdout, with no --jq filter.
+          errors=$(mktemp)
+          answer=$(mktemp)
+          graphql() {
+            local delay status
+            for delay in 5 15 ''; do
+              status=0
+              timeout 30s gh api graphql "$@" >"$answer" 2>"$errors" || status=$?
+              if [[ $status -eq 0 ]]; then
+                cat "$answer"
+                return 0
+              fi
+              if [[ $status -eq 124 ]]; then
+                echo 'gh api had no answer within 30 seconds.' >> "$errors"
+              fi
+              if [[ -z "$delay" ]] || ! grep -Eq 'HTTP 5[0-9]{2}|Something went wrong while executing your query|no answer within 30 seconds' "$errors"; then
+                return 1
+              fi
+              printf 'GitHub failed on its side; trying again in %s seconds: %s\n' "$delay" "$(tr '\n' ' ' < "$errors")" >&2
+              sleep "$delay"
+            done
+          }
+
+          if ! board_id=$(graphql \
+            -f query='query($owner: String!, $number: Int!) { organization(login: $owner) { projectV2(number: $number) { id } } }' \
+            -f owner="$BOARD_OWNER" -F number="$BOARD_NUMBER" \
+            --jq '.data.organization.projectV2.id'); then
+            echo "::error::Could not find the board: $(tr '\n' ' ' < "$errors")Check that the token may read it."
+            exit 1
+          fi
+
+          if ! graphql \
+            -f query='mutation($board: ID!, $content: ID!) { addProjectV2ItemById(input: { projectId: $board, contentId: $content }) { item { id } } }' \
+            -f board="$board_id" -f content="$CONTENT_ID" \
+            --jq '.data.addProjectV2ItemById.item.id' > /dev/null; then
+            echo "::error::Could not add the item to the board: $(tr '\n' ' ' < "$errors")Check that the token may write to the board and read this repository."
+            exit 1
+          fi
+
+          echo 'The item is on the board.'
