@@ -64,10 +64,12 @@ jobs:
           # whether or not the file names the token, only a job that calls add-to-board.yml may name it, since a caller elsewhere may hand every
           # secret to the other shared workflows, and none started by pull_request_target may use the token or add-to-board.yml.
           python3 - <<'PYTHON'
-          import pathlib, sys, yaml
+          import pathlib, re, sys, yaml
 
           # Put together from two parts, so this step doesn't count as naming it.
           token = "ADD_TO_" + "BOARD_TOKEN"
+          # This repository's own workflow, by its path or pinned at a full commit; the same file name elsewhere isn't it.
+          shared = re.compile(r"\./\.github/workflows/add-to-board\.yml|noldova-com/\.github/\.github/workflows/add-to-board\.yml@[0-9a-f]{40}")
           failed = False
           for path in sorted(p for p in pathlib.Path(".github/workflows").iterdir() if p.suffix in (".yml", ".yaml")):
               workflow = yaml.safe_load(path.read_text())
@@ -79,10 +81,10 @@ jobs:
                   if job.get("secrets") == "inherit":
                       print(f"::error::{path}: the job {name} hands every secret on with secrets: inherit. Name the ones it needs.")
                       failed = True
-              callers = [name for name, job in jobs.items() if "/add-to-board.yml" in job.get("uses", "")]
+              callers = [name for name, job in jobs.items() if shared.fullmatch(job.get("uses", ""))]
               rest = {**workflow, "jobs": {name: job for name, job in jobs.items() if name not in callers}}
               if token in str(rest).upper():
-                  print(f"::error::{path} names the board token outside a job that calls add-to-board.yml.")
+                  print(f"::error::{path} names the board token outside a job that calls this repository's add-to-board.yml, pinned at a full commit.")
                   failed = True
               content = str(workflow)
               if "pull_request_target" in triggers and (token in content.upper() or "add-to-board.yml" in content):
