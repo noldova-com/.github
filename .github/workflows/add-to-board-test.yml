@@ -47,12 +47,14 @@ jobs:
           }
           same 'The permissions' 'permissions: {}' "$(grep -E 'permissions:' <<<"$code")"
           same 'The actions and workflows it runs' '' "$(grep -E 'uses:' <<<"$code" || true)"
-          same 'The steps' '      - name: Add the issue' "$(grep -E '^ {6}- ' <<<"$code")"
+          same 'The steps' '      - name: Add the issue or pull request' "$(grep -E '^ {6}- ' <<<"$code")"
           same 'The runners' '    runs-on: ubuntu-24.04' "$(grep -E 'runs-on:' <<<"$code")"
           # GitHub would fill in an expression written out here, so its opening is put together from this.
           open='${'
-          same 'The expressions' "          GH_TOKEN: $open{ secrets.board-token }}"$'\n'"          ISSUE_ID: $open{ github.event.changes.new_issue.node_id || github.event.issue.node_id }}" \
-            "$(grep -F "$open{" <<<"$code")"
+          content="$open{ github.event.changes.new_issue.node_id || github.event.issue.node_id || github.event.pull_request.node_id }}"
+          same 'The expressions' "          GH_TOKEN: $open{ secrets.board-token }}
+                    CONTENT_ID: $content
+                    IS_PRIVATE: $open{ github.event.repository.private }}" "$(grep -F "$open{" <<<"$code")"
           same 'The triggers' $'on:\n  workflow_call:' "$(sed -n '/^on:/,/^permissions:/p' <<<"$code" | grep -E '^(on:| {2}[a-z_]+:)')"
           # No workflow here may use the organization's board token on pull_request_target, or hand every secret on.
           for workflow in .github/workflows/*.yml; do
@@ -97,7 +99,7 @@ jobs:
             rm -rf "$STATE"
             mkdir -p "$STATE"
             touch "$STATE/calls" "$STATE/sleeps"
-            output=$(env GITHUB_EVENT_NAME=issues GH_TOKEN=stand-in BOARD_OWNER=noldova-com BOARD_NUMBER=7 ISSUE_ID=ISSUE_NODE_ID "${@:6}" \
+            output=$(env GITHUB_EVENT_NAME=issues GH_TOKEN=stand-in BOARD_OWNER=noldova-com BOARD_NUMBER=7 CONTENT_ID=CONTENT_NODE_ID IS_PRIVATE=false "${@:6}" \
               PATH="$RUNNER_TEMP/stub:$PATH" bash "$RUNNER_TEMP/step.sh" 2>&1) || status=$?
             # The step's own ::error:: lines are what a case expects, so the prefix keeps them from becoming this job's annotations.
             sed 's/^/step: /' <<<"$output"
@@ -112,16 +114,19 @@ jobs:
               exit 1
             fi
           }
-          check 'board item' 0 2 '' 'The issue is on the board.'
+          check 'board item' 0 2 '' 'The item is on the board.'
           grep -qF -- '-f owner=noldova-com -F number=7' <<<"$(head -1 "$STATE/calls")"
-          grep -qF -- '-f board=BOARD_ID -f content=ISSUE_NODE_ID' <<<"$(tail -1 "$STATE/calls")"
-          check 'board wrong gateway item' 0 4 '5 15' 'The issue is on the board.'
-          check 'wrong gateway board item' 0 4 '5 15' 'The issue is on the board.'
+          grep -qF -- '-f board=BOARD_ID -f content=CONTENT_NODE_ID' <<<"$(tail -1 "$STATE/calls")"
+          check 'board wrong gateway item' 0 4 '5 15' 'The item is on the board.'
+          check 'wrong gateway board item' 0 4 '5 15' 'The item is on the board.'
           # The add gets only the board's id, never a failed try's response body.
-          grep -qF -- '-f board=BOARD_ID -f content=ISSUE_NODE_ID' <<<"$(tail -1 "$STATE/calls")"
+          grep -qF -- '-f board=BOARD_ID -f content=CONTENT_NODE_ID' <<<"$(tail -1 "$STATE/calls")"
           check 'silent silent silent' 1 3 '5 15' '::error::Could not find the board: gh api had no answer within 30 seconds.'
           check 'credentials' 1 1 '' '::error::Could not find the board: gh: Bad credentials (HTTP 401)'
-          check 'board forbidden' 1 2 '' '::error::Could not add the issue to the board: gh: Resource not accessible by personal access token'
-          check '' 1 0 '' '::error::Run this workflow for an issues event only.' GITHUB_EVENT_NAME=pull_request_target
+          check 'board forbidden' 1 2 '' '::error::Could not add the item to the board: gh: Resource not accessible by personal access token'
+          check 'board item' 0 2 '' 'The item is on the board.' GITHUB_EVENT_NAME=pull_request_target IS_PRIVATE=true
+          check '' 1 0 '' '::error::Run this workflow for an issues event' GITHUB_EVENT_NAME=pull_request_target
+          check '' 1 0 '' '::error::Run this workflow for an issues event' GITHUB_EVENT_NAME=pull_request_target IS_PRIVATE=
+          check '' 1 0 '' '::error::Run this workflow for an issues event' GITHUB_EVENT_NAME=pull_request IS_PRIVATE=true
           check '' 1 0 '' '::error::The board token is empty.' GH_TOKEN=
-          check '' 1 0 '' '::error::The event names no issue.' ISSUE_ID=
+          check '' 1 0 '' '::error::The event names no issue or pull request.' CONTENT_ID=

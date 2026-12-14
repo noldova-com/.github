@@ -6,10 +6,11 @@
 
 name: Add to board
 
-# Adds a new, reopened or transferred issue to the organization's board. The token it gets can do more than that, and the repositories that
-# call it are public, so it has no permissions of its own, checks nothing out, runs no action, takes nothing from the event but the issue's
-# node id, and gives the token only to the step that calls the API. It runs only for an issues event, which takes the workflow from the
-# default branch, so never with a pull request's code.
+# Adds a new, reopened or transferred issue to the organization's board, and in a private repository a new or reopened pull request too. The
+# token it gets can do more than that, and public repositories call it, so it has no permissions of its own, checks nothing out, runs no
+# action, takes nothing from the event but the issue's or pull request's node id and whether the repository is private, and gives the token
+# only to the step that calls the API. In a public repository it runs only for an issues event, which takes the workflow from the default
+# branch and brings no pull request's code near the token.
 on:
   workflow_call:
     secrets:
@@ -26,19 +27,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Add the issue
+      - name: Add the issue or pull request
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.board-token }}
           BOARD_OWNER: noldova-com
           BOARD_NUMBER: 7
           # A transferred issue has a new node id in the repository it went to.
-          ISSUE_ID: ${{ github.event.changes.new_issue.node_id || github.event.issue.node_id }}
+          CONTENT_ID: ${{ github.event.changes.new_issue.node_id || github.event.issue.node_id || github.event.pull_request.node_id }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
         run: |
           set -euo pipefail
 
-          if [[ "$GITHUB_EVENT_NAME" != issues ]]; then
-            echo '::error::Run this workflow for an issues event only.'
+          if [[ "$GITHUB_EVENT_NAME" != issues && ! ("$GITHUB_EVENT_NAME" == pull_request_target && "$IS_PRIVATE" == true) ]]; then
+            echo '::error::Run this workflow for an issues event, or in a private repository for a pull_request_target event.'
             exit 1
           fi
 
@@ -47,14 +49,14 @@ jobs:
             exit 1
           fi
 
-          if [[ -z "$ISSUE_ID" ]]; then
-            echo '::error::The event names no issue.'
+          if [[ -z "$CONTENT_ID" ]]; then
+            echo '::error::The event names no issue or pull request.'
             exit 1
           fi
 
           # GitHub's GraphQL API can fail on its own side for a moment: an HTTP 5xx, "Something went wrong while executing your query", or no
           # answer within 30 seconds. Such a failure is tried again, 3 tries in all, 5 and then 15 seconds apart; any other, such as a 4xx or a
-          # missing permission, ends the job at once. Adding an issue that is already on the board changes nothing, so a second try is safe.
+          # missing permission, ends the job at once. Adding an item that is already on the board changes nothing, so a second try is safe.
           # Only a try that succeeds prints its answer: on a failure gh writes the response's body to stdout, with no --jq filter.
           errors=$(mktemp)
           answer=$(mktemp)
@@ -88,10 +90,10 @@ jobs:
 
           if ! graphql \
             -f query='mutation($board: ID!, $content: ID!) { addProjectV2ItemById(input: { projectId: $board, contentId: $content }) { item { id } } }' \
-            -f board="$board_id" -f content="$ISSUE_ID" \
+            -f board="$board_id" -f content="$CONTENT_ID" \
             --jq '.data.addProjectV2ItemById.item.id' > /dev/null; then
-            echo "::error::Could not add the issue to the board: $(tr '\n' ' ' < "$errors")Check that the token may write to the board and read this repository."
+            echo "::error::Could not add the item to the board: $(tr '\n' ' ' < "$errors")Check that the token may write to the board and read this repository."
             exit 1
           fi
 
-          echo 'The issue is on the board.'
+          echo 'The item is on the board.'

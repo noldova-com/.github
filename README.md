@@ -12,7 +12,7 @@ GitHub uses them for every repository of the organization that has no copy of it
 | [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) | The pull request form |
 | [standards/](standards/AGENTS.md) | The standards that every repository's code, tests, documents and commits follow |
 | [.github/workflows/linked-issue.yml](.github/workflows/linked-issue.yml) | The shared check that every pull request names its issue, which every repository, this one included, runs from its own `require-linked-issue.yml` |
-| [.github/workflows/add-to-board.yml](.github/workflows/add-to-board.yml) | The shared workflow that adds a repository's new issues to the organization's board |
+| [.github/workflows/add-to-board.yml](.github/workflows/add-to-board.yml) | The shared workflow that adds a repository's new issues, and a private one's pull requests too, to the organization's board |
 | [.github/workflows/add-to-board-test.yml](.github/workflows/add-to-board-test.yml) | This repository's own test of `add-to-board.yml`, of its safety rules and of its step against a stand-in GitHub |
 | [.github/workflows/build-and-test.yml](.github/workflows/build-and-test.yml) | The shared workflow that builds and tests a repository on each of its targets, with the checks every repository runs |
 | [.github/workflows/release-npm.yml](.github/workflows/release-npm.yml) | The shared workflow that releases a repository's npm packages to the registry its caller names |
@@ -75,10 +75,11 @@ jobs:
       board-token: ${{ secrets.ADD_TO_BOARD_TOKEN }}
 ```
 
-- The token is the organization's, and it can do more than add to the board, so the shared workflow has no permissions, checks nothing out, runs no action, reads only the issue's node id from the event, never its title or text, and gives the token only to the step that calls GitHub's API.
-- It runs only for an `issues` event, whose workflow GitHub takes from the default branch. Never use this token in a workflow with `pull_request_target`, and never pass it with `secrets: inherit`.
+- The token is the organization's, and it can do more than add to the board, so the shared workflow has no permissions, checks nothing out, runs no action, reads only the node id of the issue or pull request and whether the repository is private from the event, never a title or text, and gives the token only to the step that calls GitHub's API.
+- In a public repository it runs only for an `issues` event, whose workflow GitHub takes from the default branch. Never use this token there in a workflow with `pull_request_target`, and never pass it with `secrets: inherit` anywhere.
+- A private repository's `board.yml` may add its pull requests too, with `pull_request_target:` and `types: [opened, reopened]` under `on:`; the shared workflow refuses that event in a public repository.
 - It always runs on GitHub's own `ubuntu-24.04`, not on the runner [Shared settings](#shared-settings) names, so the token never reaches a machine that other jobs use.
-- A failure on GitHub's side is tried again, 3 tries in all; an issue that is already on the board stays there once.
+- A failure on GitHub's side is tried again, 3 tries in all; an item that is already on the board stays there once.
 
 ## Building and testing
 
