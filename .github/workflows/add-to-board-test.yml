@@ -49,8 +49,10 @@ jobs:
           same 'The actions and workflows it runs' '' "$(grep -E 'uses:' <<<"$code" || true)"
           same 'The steps' '      - name: Add the issue' "$(grep -E '^ {6}- ' <<<"$code")"
           same 'The runners' '    runs-on: ubuntu-24.04' "$(grep -E 'runs-on:' <<<"$code")"
-          same 'The expressions' $'          GH_TOKEN: ${{ secrets.board-token }}\n          ISSUE_ID: ${{ github.event.changes.new_issue.node_id || github.event.issue.node_id }}' \
-            "$(grep -F '${{' <<<"$code")"
+          # GitHub would fill in an expression written out here, so its opening is put together from this.
+          open='${'
+          same 'The expressions' "          GH_TOKEN: $open{ secrets.board-token }}"$'\n'"          ISSUE_ID: $open{ github.event.changes.new_issue.node_id || github.event.issue.node_id }}" \
+            "$(grep -F "$open{" <<<"$code")"
           same 'The triggers' $'on:\n  workflow_call:' "$(sed -n '/^on:/,/^permissions:/p' <<<"$code" | grep -E '^(on:| {2}[a-z_]+:)')"
           # No workflow here may use the organization's board token on pull_request_target, or hand every secret on.
           for workflow in .github/workflows/*.yml; do
