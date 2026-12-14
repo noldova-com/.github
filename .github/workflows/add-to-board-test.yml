@@ -1,0 +1,125 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Add to board test
+
+# Checks add-to-board.yml without its token: first that the workflow keeps to its safety rules, then its step, cut from the file, against
+# stand-ins for gh and sleep. gh gives each call the next answer and records its arguments, so every case checks how the step ended, how
+# many calls it made, how long it waited between them and what it said.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Add to board test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the workflow's safety rules
+        run: |
+          file=.github/workflows/add-to-board.yml
+          # The lines that aren't comments.
+          code=$(grep -vE '^[[:space:]]*#' "$file")
+          # same <what> <expected> <found>
+          same() {
+            if [ "$2" != "$3" ]; then
+              printf '::error::%s in %s should be:%%0A%s%%0Anot:%%0A%s\n' "$1" "$file" "${2//$'\n'/%0A}" "${3//$'\n'/%0A}"
+              exit 1
+            fi
+          }
+          same 'The permissions' 'permissions: {}' "$(grep -E 'permissions:' <<<"$code")"
+          same 'The actions and workflows it runs' '' "$(grep -E 'uses:' <<<"$code" || true)"
+          same 'The steps' '      - name: Add the issue' "$(grep -E '^ {6}- ' <<<"$code")"
+          same 'The runners' '    runs-on: ubuntu-24.04' "$(grep -E 'runs-on:' <<<"$code")"
+          same 'The expressions' $'          GH_TOKEN: ${{ secrets.board-token }}\n          ISSUE_ID: ${{ github.event.changes.new_issue.node_id || github.event.issue.node_id }}' \
+            "$(grep -F '${{' <<<"$code")"
+          same 'The triggers' $'on:\n  workflow_call:' "$(sed -n '/^on:/,/^permissions:/p' <<<"$code" | grep -E '^(on:| {2}[a-z_]+:)')"
+          # No workflow here may use the organization's board token on pull_request_target, or hand every secret on.
+          for workflow in .github/workflows/*.yml; do
+            [ "$workflow" = .github/workflows/add-to-board-test.yml ] && continue
+            code=$(grep -vE '^[[:space:]]*#' "$workflow")
+            if grep -q 'ADD_TO_BOARD_TOKEN' <<<"$code" && grep -qE 'pull_request_target|secrets: *inherit' <<<"$code"; then
+              echo "::error::$workflow uses the board token with pull_request_target or secrets: inherit."
+              exit 1
+            fi
+          done
+
+      - name: Write the step and the stand-ins
+        run: |
+          mkdir -p "$RUNNER_TEMP/stub"
+          # The step's script, as the workflow gives it to bash: the block under its run key, the file's last, without the block's indent.
+          sed -n '/^        run: |$/,$p' .github/workflows/add-to-board.yml | sed '1d; s/^          //' > "$RUNNER_TEMP/step.sh"
+          grep -q 'addProjectV2ItemById' "$RUNNER_TEMP/step.sh"
+          cat > "$RUNNER_TEMP/stub/gh" <<'STUB'
+          #!/usr/bin/env bash
+          printf '%s\n' "$*" >> "$STATE/calls"
+          read -r -a answers <<<"$STUB_ANSWERS"
+          case "${answers[$(( $(wc -l < "$STATE/calls") - 1 ))]}" in
+            board) echo BOARD_ID ;;
+            item) echo ITEM_ID ;;
+            wrong) echo '{"data":null}'; echo 'gh: Something went wrong while executing your query.' >&2; exit 1 ;;
+            gateway) echo '<html></html>'; echo 'gh: HTTP 502: Bad Gateway (https://api.github.com/graphql)' >&2; exit 1 ;;
+            silent) exit 124 ;;
+            credentials) echo 'gh: Bad credentials (HTTP 401)' >&2; exit 1 ;;
+            forbidden) echo 'gh: Resource not accessible by personal access token' >&2; exit 1 ;;
+            *) echo "gh: an unexpected call" >&2; exit 99 ;;
+          esac
+          STUB
+          printf '#!/usr/bin/env bash\necho "$1" >> "$STATE/sleeps"\n' > "$RUNNER_TEMP/stub/sleep"
+          chmod +x "$RUNNER_TEMP/stub/gh" "$RUNNER_TEMP/stub/sleep"
+
+      - name: Run each case
+        run: |
+          # check <answers> <code> <calls> <waits> <text the output must hold> [<setting>=<value>...]
+          check() {
+            local answers=$1 code=$2 calls=$3 waits=$4 expected=$5 output status=0 made waited
+            export STUB_ANSWERS="$answers" STATE="$RUNNER_TEMP/state"
+            rm -rf "$STATE"
+            mkdir -p "$STATE"
+            touch "$STATE/calls" "$STATE/sleeps"
+            output=$(env GITHUB_EVENT_NAME=issues GH_TOKEN=stand-in BOARD_OWNER=noldova-com BOARD_NUMBER=7 ISSUE_ID=ISSUE_NODE_ID "${@:6}" \
+              PATH="$RUNNER_TEMP/stub:$PATH" bash "$RUNNER_TEMP/step.sh" 2>&1) || status=$?
+            # The step's own ::error:: lines are what a case expects, so the prefix keeps them from becoming this job's annotations.
+            sed 's/^/step: /' <<<"$output"
+            made=$(wc -l < "$STATE/calls")
+            waited=$(tr '\n' ' ' < "$STATE/sleeps")
+            if [ "$status" -ne "$code" ] || [ "$made" -ne "$calls" ] || [ "${waited% }" != "$waits" ]; then
+              echo "::error::With the answers '$answers' and the settings '${*:6}', the step ended with $status after $made calls and the waits '$waited', not $code after $calls with '$waits'."
+              exit 1
+            fi
+            if ! grep -qF -- "$expected" <<<"$output"; then
+              echo "::error::With the answers '$answers' and the settings '${*:6}', the step's output doesn't hold: $expected"
+              exit 1
+            fi
+          }
+          check 'board item' 0 2 '' 'The issue is on the board.'
+          grep -qF -- '-f owner=noldova-com -F number=7' <<<"$(head -1 "$STATE/calls")"
+          grep -qF -- '-f board=BOARD_ID -f content=ISSUE_NODE_ID' <<<"$(tail -1 "$STATE/calls")"
+          check 'board wrong gateway item' 0 4 '5 15' 'The issue is on the board.'
+          check 'wrong gateway board item' 0 4 '5 15' 'The issue is on the board.'
+          # The add gets only the board's id, never a failed try's response body.
+          grep -qF -- '-f board=BOARD_ID -f content=ISSUE_NODE_ID' <<<"$(tail -1 "$STATE/calls")"
+          check 'silent silent silent' 1 3 '5 15' '::error::Could not find the board: gh api had no answer within 30 seconds.'
+          check 'credentials' 1 1 '' '::error::Could not find the board: gh: Bad credentials (HTTP 401)'
+          check 'board forbidden' 1 2 '' '::error::Could not add the issue to the board: gh: Resource not accessible by personal access token'
+          check '' 1 0 '' '::error::Run this workflow for an issues event only.' GITHUB_EVENT_NAME=pull_request_target
+          check '' 1 0 '' '::error::The board token is empty.' GH_TOKEN=
+          check '' 1 0 '' '::error::The event names no issue.' ISSUE_ID=

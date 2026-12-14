@@ -12,6 +12,8 @@ GitHub uses them for every repository of the organization that has no copy of it
 | [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) | The pull request form |
 | [standards/](standards/AGENTS.md) | The standards that every repository's code, tests, documents and commits follow |
 | [.github/workflows/linked-issue.yml](.github/workflows/linked-issue.yml) | The shared check that every pull request names its issue, which every repository, this one included, runs from its own `require-linked-issue.yml` |
+| [.github/workflows/add-to-board.yml](.github/workflows/add-to-board.yml) | The shared workflow that adds a repository's new issues to the organization's board |
+| [.github/workflows/add-to-board-test.yml](.github/workflows/add-to-board-test.yml) | This repository's own test of `add-to-board.yml`, of its safety rules and of its step against a stand-in GitHub |
 | [.github/workflows/build-and-test.yml](.github/workflows/build-and-test.yml) | The shared workflow that builds and tests a repository on each of its targets, with the checks every repository runs |
 | [.github/workflows/release-npm.yml](.github/workflows/release-npm.yml) | The shared workflow that releases a repository's npm packages to the registry its caller names |
 | [.github/workflows/update-dependents.yml](.github/workflows/update-dependents.yml) | The shared workflow that proposes a released version to the repositories that pin its packages |
@@ -51,6 +53,32 @@ The number names an issue in this repository, not a pull request: GitHub also cl
 
 Keep the workflow named `PR` and the calling job named `Check`: GitHub puts the calling job's name before the shared job's, so the check reports as "Check / Linked issue", the name a required-checks rule must list, and a pull request lists it as "PR / Check / Linked issue".
 The check runs as [Shared settings](#shared-settings) explains.
+
+## Adding issues to the board
+
+A repository adds each new, reopened or transferred issue to the organization's board from its own workflow, `.github/workflows/board.yml`:
+
+```yaml
+name: Board
+
+on:
+  issues:
+    types: [opened, reopened, transferred]
+
+permissions: {}
+
+jobs:
+  board:
+    name: Board
+    uses: noldova-com/.github/.github/workflows/add-to-board.yml@<full commit SHA> # <tag>
+    secrets:
+      board-token: ${{ secrets.ADD_TO_BOARD_TOKEN }}
+```
+
+- The token is the organization's, and it can do more than add to the board, so the shared workflow has no permissions, checks nothing out, runs no action, reads only the issue's node id from the event, never its title or text, and gives the token only to the step that calls GitHub's API.
+- It runs only for an `issues` event, whose workflow GitHub takes from the default branch. Never use this token in a workflow with `pull_request_target`, and never pass it with `secrets: inherit`.
+- It always runs on GitHub's own `ubuntu-24.04`, not on the runner [Shared settings](#shared-settings) names, so the token never reaches a machine that other jobs use.
+- A failure on GitHub's side is tried again, 3 tries in all; an issue that is already on the board stays there once.
 
 ## Building and testing
 
