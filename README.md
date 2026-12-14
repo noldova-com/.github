@@ -76,7 +76,8 @@ jobs:
 ```
 
 - The token is the organization's, and it can do more than add to the board, so the shared workflow has no permissions, checks nothing out, runs no action, reads only the node id of the issue or pull request and whether the repository is private from the event, never a title or text, and gives the token only to the step that calls GitHub's API.
-- In a public repository it runs only for an `issues` event, whose workflow GitHub takes from the default branch. Never use this token there in a workflow with `pull_request_target`, and never pass it with `secrets: inherit` anywhere.
+- In a public repository it runs only for an `issues` event, whose workflow GitHub takes from the default branch. Never use this token there in a workflow with `pull_request_target`.
+- Pass the token by its name, and only to `add-to-board.yml`. `secrets: inherit` hands on every secret, this token included, so a job that needs it for another reason, as in [Updating dependents](#updating-dependents), calls only a shared workflow of this repository; none of them but `add-to-board.yml` reads this token.
 - A private repository's `board.yml` may add its pull requests too, with `pull_request_target:` and `types: [opened, reopened]` under `on:`; the shared workflow refuses that event in a public repository.
 - It always runs on GitHub's own `ubuntu-24.04`, not on the runner [Shared settings](#shared-settings) names, so the token never reaches a machine that other jobs use.
 - A failure on GitHub's side is tried again, 3 tries in all; an item that is already on the board stays there once.

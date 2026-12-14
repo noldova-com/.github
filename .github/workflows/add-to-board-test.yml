@@ -61,10 +61,13 @@ jobs:
       - name: Check every workflow's use of the board token
         run: |
           # Read as YAML, so neither a comment nor a message counts, and no way of writing a key hides it. No job may hand every secret on,
-          # whether or not the file names the token, and none started by pull_request_target may use the token or add-to-board.yml.
+          # whether or not the file names the token, only a job that calls add-to-board.yml may name it, since a caller elsewhere may hand every
+          # secret to the other shared workflows, and none started by pull_request_target may use the token or add-to-board.yml.
           python3 - <<'PYTHON'
           import pathlib, sys, yaml
 
+          # Put together from two parts, so this step doesn't count as naming it.
+          token = "ADD_TO_" + "BOARD_TOKEN"
           failed = False
           for path in sorted(p for p in pathlib.Path(".github/workflows").iterdir() if p.suffix in (".yml", ".yaml")):
               workflow = yaml.safe_load(path.read_text())
@@ -76,8 +79,13 @@ jobs:
                   if job.get("secrets") == "inherit":
                       print(f"::error::{path}: the job {name} hands every secret on with secrets: inherit. Name the ones it needs.")
                       failed = True
+              callers = [name for name, job in jobs.items() if "/add-to-board.yml" in job.get("uses", "")]
+              rest = {**workflow, "jobs": {name: job for name, job in jobs.items() if name not in callers}}
+              if token in str(rest).upper():
+                  print(f"::error::{path} names the board token outside a job that calls add-to-board.yml.")
+                  failed = True
               content = str(workflow)
-              if "pull_request_target" in triggers and ("ADD_TO_BOARD_TOKEN" in content or "add-to-board.yml" in content):
+              if "pull_request_target" in triggers and (token in content.upper() or "add-to-board.yml" in content):
                   print(f"::error::{path} uses the board token on pull_request_target.")
                   failed = True
           sys.exit(failed)
