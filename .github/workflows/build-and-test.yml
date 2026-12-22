@@ -114,7 +114,7 @@ defaults:
 
 env:
   npm_config_ignore_scripts: 'true'
-  PIPELINES_TOOL: '@noldova/tools.pipelines.github@0.0.31'
+  PIPELINES_TOOL: '@noldova/tools.pipelines.github@0.0.33'
 
 jobs:
   versions:
@@ -615,6 +615,40 @@ jobs:
             "A new file in $env:TEMP could not be written or removed: $($failure.GetType().FullName), HResult $('0x{0:X8}' -f $failure.HResult): $($failure.Message)"
           }
 
+  shapes:
+    name: Shapes
+    needs: versions
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the merge commit and its parents
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ needs.versions.outputs.node-version }}
+          package-manager-cache: false
+
+      - name: Install the pipelines tool
+        working-directory: ${{ runner.temp }}
+        run: npm install --prefix "$RUNNER_TEMP/pipelines-tool" --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org/ "$PIPELINES_TOOL"
+
+      - name: Install the repository's dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check changed lines for unnamed shapes
+        run: |
+          head="$(git rev-parse --verify HEAD)"
+          base="$(git rev-parse --verify HEAD^1)"
+          "$RUNNER_TEMP/pipelines-tool/node_modules/.bin/pipelines" shapes "$base" "$head"
+
   separate-test:
     name: Separate test
     needs: [versions, plan]
@@ -1067,7 +1101,7 @@ jobs:
 
   all-targets:
     name: All targets
-    needs: [versions, plan, build-and-test, separate-test, end-to-end, merge-parts]
+    needs: [versions, plan, build-and-test, shapes, separate-test, end-to-end, merge-parts]
     if: always()
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
     timeout-minutes: 5
@@ -1078,6 +1112,8 @@ jobs:
           VERSIONS_RESULT: ${{ needs.versions.result }}
           RESULT: ${{ needs.build-and-test.result }}
           PLAN_RESULT: ${{ needs.plan.result }}
+          SHAPES: ${{ github.event_name == 'pull_request' }}
+          SHAPES_RESULT: ${{ needs.shapes.result }}
           SEPARATE_RESULT: ${{ needs.separate-test.result }}
           MERGE_RESULT: ${{ needs.merge-parts.result }}
           END_TO_END_RESULT: ${{ needs.end-to-end.result }}
@@ -1086,10 +1122,11 @@ jobs:
           MERGED: ${{ inputs.shard-outputs != '' }}
           END_TO_END: ${{ inputs.end-to-end != '' }}
         run: |
-          echo "The versions' result: $VERSIONS_RESULT; the plan's: $PLAN_RESULT; the targets': $RESULT; the separate test's: $SEPARATE_RESULT; the end-to-end test's: $END_TO_END_RESULT; the merges': $MERGE_RESULT"
+          echo "The versions' result: $VERSIONS_RESULT; the plan's: $PLAN_RESULT; the targets': $RESULT; shapes: $SHAPES_RESULT; the separate test's: $SEPARATE_RESULT; the end-to-end test's: $END_TO_END_RESULT; the merges': $MERGE_RESULT"
           test "$VERSIONS_RESULT" = success
           test "$RESULT" = success
           if [ "$PLANNED" = true ]; then test "$PLAN_RESULT" = success; fi
+          if [ "$SHAPES" = true ]; then test "$SHAPES_RESULT" = success; fi
           if [ "$SEPARATE" = true ]; then test "$SEPARATE_RESULT" = success; fi
           if [ "$MERGED" = true ]; then test "$MERGE_RESULT" = success; fi
           if [ "$END_TO_END" = true ]; then test "$END_TO_END_RESULT" = success; fi
