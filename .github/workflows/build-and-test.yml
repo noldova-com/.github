@@ -41,6 +41,10 @@ on:
         description: What the separate test's job keeps when the test fails or is cancelled, such as by the job's time limit, as the actions/upload-artifact path takes it, relative to the checkout, such as _build/docs, or several folders and files on lines of their own, hidden files included, so it names nothing that holds a secret; it needs separate-test
         type: string
         default: ''
+      shapes:
+        description: Whether pull requests check changed lines for unnamed shapes and file-level functions in a Linux x64 job required by All targets
+        type: boolean
+        default: false
       test-times:
         description: Whether the Linux x64 job, once its tests pass, fails a gate over twice its 5 minutes, and a Test times job, on the Linux x64 runner after the build, runs the repository's npm run test:timing with NOLDOVA_TIMING_LIMIT_FACTOR=2, which runs the tests three times without coverage and fails a file whose median time is over twice its budget; both only on GitHub's hosted ubuntu-24.04 runner, where the budgets are measured, and skipped, saying so, on any other
         type: boolean
@@ -618,9 +622,9 @@ jobs:
   shapes:
     name: Shapes
     needs: versions
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ inputs.shapes && github.event_name == 'pull_request' }}
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
-    timeout-minutes: 5
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -636,12 +640,22 @@ jobs:
           node-version: ${{ needs.versions.outputs.node-version }}
           package-manager-cache: false
 
+      - name: Put npm-retry on the PATH
+        uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
+
       - name: Install the pipelines tool
+        timeout-minutes: 12
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/pipelines-tool.npmrc
+          npm_config_fetch_retries: '5'
+          npm_config_fetch_retry_mintimeout: '20000'
+          npm_config_fetch_retry_maxtimeout: '120000'
         working-directory: ${{ runner.temp }}
-        run: npm install --prefix "$RUNNER_TEMP/pipelines-tool" --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org/ "$PIPELINES_TOOL"
+        run: npm-retry install --prefix "$RUNNER_TEMP/pipelines-tool" --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org/ "$PIPELINES_TOOL"
 
       - name: Install the repository's dependencies
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        timeout-minutes: 12
+        run: npm-retry ci --ignore-scripts --no-audit --no-fund
 
       - name: Check changed lines for unnamed shapes
         run: |
@@ -1112,7 +1126,7 @@ jobs:
           VERSIONS_RESULT: ${{ needs.versions.result }}
           RESULT: ${{ needs.build-and-test.result }}
           PLAN_RESULT: ${{ needs.plan.result }}
-          SHAPES: ${{ github.event_name == 'pull_request' }}
+          SHAPES: ${{ inputs.shapes && github.event_name == 'pull_request' }}
           SHAPES_RESULT: ${{ needs.shapes.result }}
           SEPARATE_RESULT: ${{ needs.separate-test.result }}
           MERGE_RESULT: ${{ needs.merge-parts.result }}

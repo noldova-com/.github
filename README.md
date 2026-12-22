@@ -115,7 +115,9 @@ jobs:
 ```
 
 - `targets` names the targets, from `linux-x64`, `linux-arm64`, `windows-x64`, `windows-arm64`, `macos-x64` and `macos-arm64`; each gets a job of its own, named as its runner's system and architecture, such as "Linux x64".
-- On pull requests, Shapes runs once on Linux x64 with read-only access to contents.
+- Set `shapes: true` under `with` in the calling job to require Shapes on pull requests.
+  It defaults to `false`. Pushes skip Shapes regardless of the input.
+  Shapes runs once on Linux x64 with read-only access to contents.
   It checks out the merge commit at depth two and compares it with its first parent.
   The job installs the checkout’s dependencies with scripts disabled so the tool’s own TypeScript 6.0.3 can read their declarations.
   It reports unnamed shapes on added or replaced lines. A missing parent or syntax error fails the job.
@@ -153,7 +155,7 @@ jobs:
 - With `unprivileged-user-namespaces: true`, for a repository whose tests start Chromium, such as through Electron, each Linux job, the separate test's and the end-to-end test's included, allows unprivileged user namespaces before the tests, which Chromium's sandbox needs to start without its setuid helper: on GitHub's runners, whose Ubuntu restricts them through AppArmor, it sets `kernel.apparmor_restrict_unprivileged_userns` to 0, and on every Linux runner it checks with `unshare -Ur true`, failing the job with an error when the runner still refuses them. It is off by default, and a caller that leaves it off runs its Linux jobs without it.
 - With `test-times: true`, the Linux x64 job, once its tests pass, fails when the gate, from its build to the end of its tests, took over twice its 5 minutes. A job of its own, Test times, on the Linux x64 runner, builds the packages and runs the repository's `npm run test:timing` with `NOLDOVA_TIMING_LIMIT_FACTOR=2`: the script, which runs after only the build, with no `npm test` before it, builds what its runs need and runs the tests three times without coverage, apart from the target's coverage run, and fails a file whose median time is over twice its budget, as the [testing standard](standards/TESTING.md#the-bar) says, so a commit gets the same verdict on every run. Both run only on GitHub's hosted `ubuntu-24.04` runner, where the budgets are measured, which a public repository's jobs run on; on any other runner, such as a private repository's own, each step says so and passes. It is off by default, and a repository turns it on once its script runs its tests that way and reads the factor. "Plan the parts" refuses `test-times` when `targets` doesn't list `linux-x64`, the runner Test times runs on.
 - `timeout-minutes` bounds each target's job, and Test times', the separate test's and the end-to-end test's, 30 by default; the Node, npm and runner overrides are those of [Shared settings](#shared-settings).
-- An "All targets" job passes only when every target passed, each part, Shapes on pull requests, Test times, the separate test and each part of the end-to-end test included. Keep the calling job named `Build and test`: GitHub puts its name before the shared jobs', so a required-checks rule lists "Build and test / All targets", and a pull request lists each target as "Build and test / Build and test / Linux x64".
+- An "All targets" job passes only when every target passed, each part, Shapes on pull requests when enabled, Test times, the separate test and each part of the end-to-end test included. Keep the calling job named `Build and test`: GitHub puts its name before the shared jobs', so a required-checks rule lists "Build and test / All targets", and a pull request lists each target as "Build and test / Build and test / Linux x64".
 
 ## Releasing npm packages
 
