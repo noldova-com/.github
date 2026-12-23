@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# check-node <version> <first|last>: checks that node on the PATH is that version, after actions/setup-node ended as passed.
+# When it isn't, the first check warns and writes missing=true to the step's outputs, so setup-node runs once more; the last one fails.
+set -uo pipefail
+
+version=$1
+try=$2
+if ! found=$(node --version 2>/dev/null); then
+  found='no Node.js'
+fi
+if [ "$found" = "v$version" ]; then
+  echo "Node.js $version is there."
+  exit 0
+fi
+if [ "$try" = first ]; then
+  echo "::warning::actions/setup-node ended as passed, but its download of Node.js $version didn't arrive: the job has $found. It runs once more."
+  echo 'missing=true' >> "$GITHUB_OUTPUT"
+  exit 0
+fi
+echo "::error::actions/setup-node's download of Node.js $version didn't arrive, twice: the job has $found."
+exit 1
