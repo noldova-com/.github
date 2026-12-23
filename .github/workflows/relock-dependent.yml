@@ -87,10 +87,9 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: noldova-com/.github/.github/actions/node-setup@367c4c95e00710fcfe2d5197612d748331bd9c05 # v2.68.0
         with:
           node-version: ${{ needs.versions.outputs.node-version }}
-          package-manager-cache: false
 
       - name: Put npm-retry on the PATH
         uses: noldova-com/.github/.github/actions/npm-retry@834da5c8ccbf29d59300209b3eddf89cef77adb8 # v2.62.0
