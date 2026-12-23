@@ -59,7 +59,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: noldova-com/.github/.github/actions/node-setup@367c4c95e00710fcfe2d5197612d748331bd9c05 # v2.68.0
+        uses: noldova-com/.github/.github/actions/node-setup@5923b2b8fabe977c1aa675388b7d6a14e600f28f # v2.68.0
         with:
           node-version: ${{ needs.versions.outputs.node-version }}
 
