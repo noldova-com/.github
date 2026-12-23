@@ -2,7 +2,7 @@ name: Set up Node.js and check it
 description: >-
   Sets up the asked Node.js with actions/setup-node and checks that node is that version.
   setup-node can end as passed when its download breaks off, which leaves the machine's own Node.js, so then it runs once more.
-  When the asked Node.js still isn't there, the step fails. A setup-node that fails ends it at once.
+  The last check always runs, so the step fails when the asked Node.js still isn't there. A setup-node that fails ends it at once.
 inputs:
   node-version:
     description: The full Node.js version, such as 26.14.0
@@ -40,8 +40,7 @@ runs:
         registry-url: ${{ inputs.registry-url }}
         scope: ${{ inputs.scope }}
 
-    - name: Check that the asked Node.js is there now
-      if: steps.first.outputs.missing == 'true'
+    - name: Check the Node.js the job goes on with
       shell: bash
       env:
         NODE_VERSION: ${{ inputs.node-version }}

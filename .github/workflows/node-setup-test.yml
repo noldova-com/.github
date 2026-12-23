@@ -10,6 +10,7 @@ name: Node setup test
 # The stand-in's answers: right puts a node of the asked version on the PATH, absent ends as passed without one, as a download that broke off
 # does, and failed fails. Each case asks for a version of its own, and the stand-in notes every call with its inputs, so the cases check how
 # often it ran: once when right, twice when absent and then right, twice when absent both times, which fails, and once when failed.
+# A second copy doesn't hear its first check, as when the step's output is lost: it runs the stand-in once, and its last check fails.
 on:
   pull_request:
     branches: [main]
@@ -47,29 +48,32 @@ jobs:
 
       - name: Check what check-node says
         run: |
-          # check <version> <first|last> <code> <missing=true or nothing> <text the output must hold> [<the PATH>]
+          # check <version> <first|last> <code> <missing=true or nothing> <text the output must hold> <the PATH> [<the outputs' file>]
           check() {
             local output status=0
             : > "$RUNNER_TEMP/outputs"
-            output=$(PATH="${6:-$PATH}" GITHUB_OUTPUT="$RUNNER_TEMP/outputs" "$BASH" .github/actions/node-setup/check-node "$1" "$2") || status=$?
+            output=$(PATH="$6" GITHUB_OUTPUT="${7:-$RUNNER_TEMP/outputs}" "$BASH" .github/actions/node-setup/check-node "$1" "$2") || status=$?
             printf '%s\n' "${output//::/: :}"
             if [ "$status" -ne "$3" ] || [ "$(cat "$RUNNER_TEMP/outputs")" != "$4" ] || ! grep -qF -- "$5" <<<"$output"; then
               echo "::error::check-node $1 $2 ended with $status and the outputs '$(cat "$RUNNER_TEMP/outputs")', not $3 and '$4', or its output doesn't hold: $5"
               exit 1
             fi
           }
-          mkdir -p "$RUNNER_TEMP/other"
+          mkdir -p "$RUNNER_TEMP/other" "$RUNNER_TEMP/empty"
           printf '#!/usr/bin/env bash\necho v80.0.0\n' > "$RUNNER_TEMP/other/node"
           chmod +x "$RUNNER_TEMP/other/node"
           other="$RUNNER_TEMP/other"
+          empty="$RUNNER_TEMP/empty"
           if command -v cygpath >/dev/null; then
             other=$(cygpath -u "$other")
+            empty=$(cygpath -u "$empty")
           fi
           check 80.0.0 first 0 '' 'Node.js 80.0.0 is there.' "$other:$PATH"
           check 80.0.0 last 0 '' 'Node.js 80.0.0 is there.' "$other:$PATH"
           check 90.0.0 first 0 'missing=true' "::warning::actions/setup-node ended as passed, but its download of Node.js 90.0.0 didn't arrive: the job has v80.0.0." "$other:$PATH"
-          check 90.0.0 last 1 '' "::error::actions/setup-node's download of Node.js 90.0.0 didn't arrive, twice: the job has v80.0.0." "$other:$PATH"
-          check 90.0.0 last 1 '' 'the job has no Node.js.' /usr/bin:/bin
+          check 90.0.0 last 1 '' "::error::actions/setup-node's download of Node.js 90.0.0 didn't arrive, and the job has v80.0.0, so it ends here." "$other:$PATH"
+          check 90.0.0 last 1 '' 'the job has no Node.js, so it ends here.' "$empty"
+          check 90.0.0 first 1 '' "::error::The step's output couldn't be written" "$other:$PATH" "$RUNNER_TEMP/empty"
 
       - name: Write the stand-in and a copy of the action that calls it
         run: |
@@ -80,10 +84,17 @@ jobs:
             echo "::error::The copy of the action doesn't call the stand-in twice and nothing else."
             exit 1
           fi
+          cp -R _stand-in/node-setup _stand-in/node-setup-unheard
+          sed '/^      id: first$/d' _stand-in/node-setup/action.yml > _stand-in/node-setup-unheard/action.yml
+          if cmp -s _stand-in/node-setup/action.yml _stand-in/node-setup-unheard/action.yml; then
+            echo "::error::The second copy of the action still hears its first check."
+            exit 1
+          fi
           echo 'right' > "$RUNNER_TEMP/answers/90.0.1"
           echo 'absent right' > "$RUNNER_TEMP/answers/90.0.2"
           echo 'absent absent' > "$RUNNER_TEMP/answers/90.0.3"
           echo 'failed' > "$RUNNER_TEMP/answers/90.0.4"
+          echo 'absent' > "$RUNNER_TEMP/answers/90.0.5"
           # The workflow would fill in the action's own inputs here, so they stand in brackets until sed writes the braces.
           sed -e 's/\[\[/{{/' -e 's/\]\]/}}/' > _stand-in/setup-node/action.yml <<'ACTION'
           name: Stand-in for setup-node
@@ -158,12 +169,19 @@ jobs:
         with:
           node-version: 90.0.4
 
+      - name: Absent, and the first check's answer lost
+        id: unheard
+        continue-on-error: true
+        uses: ./_stand-in/node-setup-unheard
+        with:
+          node-version: 90.0.5
+
       - name: Check how each case ended
         env:
-          OUTCOMES: ${{ steps.right.outcome }} ${{ steps.again.outcome }} ${{ steps.absent.outcome }} ${{ steps.failed.outcome }}
+          OUTCOMES: ${{ steps.right.outcome }} ${{ steps.again.outcome }} ${{ steps.absent.outcome }} ${{ steps.failed.outcome }} ${{ steps.unheard.outcome }}
         run: |
-          if [ "$OUTCOMES" != 'success success failure failure' ]; then
-            echo "::error::The four cases ended as $OUTCOMES, not as success success failure failure."
+          if [ "$OUTCOMES" != 'success success failure failure failure' ]; then
+            echo "::error::The five cases ended as $OUTCOMES, not as success success failure failure failure."
             exit 1
           fi
           cat > "$RUNNER_TEMP/expected" <<'CALLS'
@@ -173,6 +191,7 @@ jobs:
           90.0.3 absent cache=false registry= scope=
           90.0.3 absent cache=false registry= scope=
           90.0.4 failed cache=false registry= scope=
+          90.0.5 absent cache=false registry= scope=
           CALLS
           if ! diff "$RUNNER_TEMP/expected" "$RUNNER_TEMP/calls"; then
             echo "::error::The stand-in's calls differ from the expected ones."
