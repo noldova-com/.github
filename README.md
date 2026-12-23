@@ -25,6 +25,8 @@ GitHub uses them for every repository of the organization that has no copy of it
 | [.github/workflows/dev-drive-test.yml](.github/workflows/dev-drive-test.yml) | This repository's own test of the shared dev-drive step's drive cases, on GitHub's Windows arm64 runner |
 | [.github/actions/npm-retry/](.github/actions/npm-retry) | The shared action that puts `npm-retry` on the PATH, which runs an npm install again when the registry drops its connection |
 | [.github/workflows/npm-retry-test.yml](.github/workflows/npm-retry-test.yml) | This repository's own test of `npm-retry`, against a stand-in npm on Linux, Windows and macOS |
+| [.github/actions/node-setup/](.github/actions/node-setup) | The shared action that sets up Node.js and checks that it is there, and sets it up once more when `actions/setup-node` passed without it |
+| [.github/workflows/node-setup-test.yml](.github/workflows/node-setup-test.yml) | This repository's own test of `node-setup`, against a stand-in for `actions/setup-node` on Linux, Windows and macOS |
 | [.github/workflows/versions.yml](.github/workflows/versions.yml) | The Node and npm versions and the runners the shared workflows use, in one place |
 
 A repository runs the shared check from its own workflow, `.github/workflows/require-linked-issue.yml`:

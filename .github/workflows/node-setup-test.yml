@@ -1,0 +1,210 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Node setup test
+
+# Runs the node-setup action on Linux, Windows and macOS, first a copy of it that calls a stand-in for actions/setup-node, then the action itself.
+# The stand-in's answers: right puts a node of the asked version on the PATH, absent ends as passed without one, as a download that broke off
+# does, and failed fails. Each case asks for a version of its own, and the stand-in notes every call with its inputs, so the cases check how
+# often it ran: once when right, twice when absent and then right, twice when absent both times, which fails, and once when failed.
+# A second copy doesn't hear its first check, as when the step's output is lost: it runs the stand-in once, and its last check fails.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/actions/node-setup/**
+      - .github/workflows/node-setup-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    name: Versions
+    uses: ./.github/workflows/versions.yml
+    permissions: {}
+
+  test:
+    name: Node setup test (${{ matrix.os }})
+    needs: versions
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check what check-node says
+        run: |
+          # check <version> <first|last> <code> <missing=true or nothing> <text the output must hold> <the PATH> [<the outputs' file>]
+          check() {
+            local output status=0
+            : > "$RUNNER_TEMP/outputs"
+            output=$(PATH="$6" GITHUB_OUTPUT="${7:-$RUNNER_TEMP/outputs}" "$BASH" .github/actions/node-setup/check-node "$1" "$2") || status=$?
+            printf '%s\n' "${output//::/: :}"
+            if [ "$status" -ne "$3" ] || [ "$(cat "$RUNNER_TEMP/outputs")" != "$4" ] || ! grep -qF -- "$5" <<<"$output"; then
+              echo "::error::check-node $1 $2 ended with $status and the outputs '$(cat "$RUNNER_TEMP/outputs")', not $3 and '$4', or its output doesn't hold: $5"
+              exit 1
+            fi
+          }
+          mkdir -p "$RUNNER_TEMP/other" "$RUNNER_TEMP/empty"
+          printf '#!/usr/bin/env bash\necho v80.0.0\n' > "$RUNNER_TEMP/other/node"
+          chmod +x "$RUNNER_TEMP/other/node"
+          other="$RUNNER_TEMP/other"
+          empty="$RUNNER_TEMP/empty"
+          if command -v cygpath >/dev/null; then
+            other=$(cygpath -u "$other")
+            empty=$(cygpath -u "$empty")
+          fi
+          check 80.0.0 first 0 '' 'Node.js 80.0.0 is there.' "$other:$PATH"
+          check 80.0.0 last 0 '' 'Node.js 80.0.0 is there.' "$other:$PATH"
+          check 90.0.0 first 0 'missing=true' "::warning::actions/setup-node ended as passed, but its download of Node.js 90.0.0 didn't arrive: the job has v80.0.0." "$other:$PATH"
+          check 90.0.0 last 1 '' "::error::actions/setup-node's download of Node.js 90.0.0 didn't arrive, and the job has v80.0.0, so it ends here." "$other:$PATH"
+          check 90.0.0 last 1 '' 'the job has no Node.js, so it ends here.' "$empty"
+          check 90.0.0 first 1 '' "::error::The step's output couldn't be written" "$other:$PATH" "$RUNNER_TEMP/empty"
+
+      - name: Write the stand-in and a copy of the action that calls it
+        run: |
+          mkdir -p _stand-in/setup-node "$RUNNER_TEMP/answers"
+          cp -R .github/actions/node-setup _stand-in/node-setup
+          sed -E 's|uses: actions/setup-node@.*|uses: ./_stand-in/setup-node|' .github/actions/node-setup/action.yml > _stand-in/node-setup/action.yml
+          if [ "$(grep -c 'uses: ./_stand-in/setup-node' _stand-in/node-setup/action.yml)" -ne 2 ] || grep -q 'uses: actions/' _stand-in/node-setup/action.yml; then
+            echo "::error::The copy of the action doesn't call the stand-in twice and nothing else."
+            exit 1
+          fi
+          cp -R _stand-in/node-setup _stand-in/node-setup-unheard
+          sed '/^      id: first$/d' _stand-in/node-setup/action.yml > _stand-in/node-setup-unheard/action.yml
+          if cmp -s _stand-in/node-setup/action.yml _stand-in/node-setup-unheard/action.yml; then
+            echo "::error::The second copy of the action still hears its first check."
+            exit 1
+          fi
+          echo 'right' > "$RUNNER_TEMP/answers/90.0.1"
+          echo 'absent right' > "$RUNNER_TEMP/answers/90.0.2"
+          echo 'absent absent' > "$RUNNER_TEMP/answers/90.0.3"
+          echo 'failed' > "$RUNNER_TEMP/answers/90.0.4"
+          echo 'absent' > "$RUNNER_TEMP/answers/90.0.5"
+          # The workflow would fill in the action's own inputs here, so they stand in brackets until sed writes the braces.
+          sed -e 's/\[\[/{{/' -e 's/\]\]/}}/' > _stand-in/setup-node/action.yml <<'ACTION'
+          name: Stand-in for setup-node
+          description: Answers each call as the test's answers say
+          inputs:
+            node-version:
+              description: The version
+              required: true
+            package-manager-cache:
+              description: Whether it keeps the package manager's cache
+              default: 'true'
+            registry-url:
+              description: The registry
+            scope:
+              description: The scope
+          runs:
+            using: composite
+            steps:
+              - name: Answer
+                shell: bash
+                env:
+                  VERSION: $[[ inputs.node-version ]]
+                  CACHE: $[[ inputs.package-manager-cache ]]
+                  REGISTRY: $[[ inputs.registry-url ]]
+                  SCOPE: $[[ inputs.scope ]]
+                run: bash "$GITHUB_ACTION_PATH/answer"
+          ACTION
+          cat > _stand-in/setup-node/answer <<'ANSWER'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          read -r -a answers < "$RUNNER_TEMP/answers/$VERSION"
+          made=$(grep -c "^$VERSION " "$RUNNER_TEMP/calls" 2>/dev/null || true)
+          answer=${answers[${made:-0}]}
+          echo "$VERSION $answer cache=$CACHE registry=$REGISTRY scope=$SCOPE" | tee -a "$RUNNER_TEMP/calls"
+          case "$answer" in
+            right)
+              mkdir -p "$RUNNER_TEMP/node-$VERSION"
+              printf '#!/usr/bin/env bash\necho v%s\n' "$VERSION" > "$RUNNER_TEMP/node-$VERSION/node"
+              chmod +x "$RUNNER_TEMP/node-$VERSION/node"
+              echo "$RUNNER_TEMP/node-$VERSION" >> "$GITHUB_PATH"
+              ;;
+            absent) ;;
+            failed) exit 1 ;;
+          esac
+          ANSWER
+
+      - name: Right at once
+        id: right
+        uses: ./_stand-in/node-setup
+        with:
+          node-version: 90.0.1
+
+      - name: Absent, then right
+        id: again
+        uses: ./_stand-in/node-setup
+        with:
+          node-version: 90.0.2
+          registry-url: https://registry.example.com
+          scope: '@sample'
+
+      - name: Absent twice
+        id: absent
+        continue-on-error: true
+        uses: ./_stand-in/node-setup
+        with:
+          node-version: 90.0.3
+
+      - name: Failed
+        id: failed
+        continue-on-error: true
+        uses: ./_stand-in/node-setup
+        with:
+          node-version: 90.0.4
+
+      - name: Absent, and the first check's answer lost
+        id: unheard
+        continue-on-error: true
+        uses: ./_stand-in/node-setup-unheard
+        with:
+          node-version: 90.0.5
+
+      - name: Check how each case ended
+        env:
+          OUTCOMES: ${{ steps.right.outcome }} ${{ steps.again.outcome }} ${{ steps.absent.outcome }} ${{ steps.failed.outcome }} ${{ steps.unheard.outcome }}
+        run: |
+          if [ "$OUTCOMES" != 'success success failure failure failure' ]; then
+            echo "::error::The five cases ended as $OUTCOMES, not as success success failure failure failure."
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/expected" <<'CALLS'
+          90.0.1 right cache=false registry= scope=
+          90.0.2 absent cache=false registry=https://registry.example.com scope=@sample
+          90.0.2 right cache=false registry=https://registry.example.com scope=@sample
+          90.0.3 absent cache=false registry= scope=
+          90.0.3 absent cache=false registry= scope=
+          90.0.4 failed cache=false registry= scope=
+          90.0.5 absent cache=false registry= scope=
+          CALLS
+          if ! diff "$RUNNER_TEMP/expected" "$RUNNER_TEMP/calls"; then
+            echo "::error::The stand-in's calls differ from the expected ones."
+            exit 1
+          fi
+          test "$(node --version)" = v90.0.2
+
+      - name: Run the action itself
+        uses: ./.github/actions/node-setup
+        with:
+          node-version: ${{ needs.versions.outputs.node-version }}
+
+      - name: Check its Node.js
+        env:
+          NODE_VERSION: ${{ needs.versions.outputs.node-version }}
+        run: test "$(node --version)" = "v$NODE_VERSION"
