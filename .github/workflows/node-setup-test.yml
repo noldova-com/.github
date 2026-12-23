@@ -84,7 +84,8 @@ jobs:
           echo 'absent right' > "$RUNNER_TEMP/answers/90.0.2"
           echo 'absent absent' > "$RUNNER_TEMP/answers/90.0.3"
           echo 'failed' > "$RUNNER_TEMP/answers/90.0.4"
-          cat > _stand-in/setup-node/action.yml <<'ACTION'
+          # The workflow would fill in the action's own inputs here, so they stand in brackets until sed writes the braces.
+          sed -e 's/\[\[/{{/' -e 's/\]\]/}}/' > _stand-in/setup-node/action.yml <<'ACTION'
           name: Stand-in for setup-node
           description: Answers each call as the test's answers say
           inputs:
@@ -104,10 +105,10 @@ jobs:
               - name: Answer
                 shell: bash
                 env:
-                  VERSION: ${{ inputs.node-version }}
-                  CACHE: ${{ inputs.package-manager-cache }}
-                  REGISTRY: ${{ inputs.registry-url }}
-                  SCOPE: ${{ inputs.scope }}
+                  VERSION: $[[ inputs.node-version ]]
+                  CACHE: $[[ inputs.package-manager-cache ]]
+                  REGISTRY: $[[ inputs.registry-url ]]
+                  SCOPE: $[[ inputs.scope ]]
                 run: bash "$GITHUB_ACTION_PATH/answer"
           ACTION
           cat > _stand-in/setup-node/answer <<'ANSWER'
