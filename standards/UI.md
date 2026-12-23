@@ -51,15 +51,22 @@ Every edge lines up with something: text starts, control ends, field edges, bord
 
 ## Lines and space
 
-- **No lines is the default look.** Space, alignment and the background of the row under the pointer keep things apart, and a new or changed screen starts from that.
+- **No lines is the default look.** Space, alignment and the background of the row under the pointer keep things apart, and a new screen starts from that.
+  A screen that has lines today changes only in an issue that asks for it, with pictures; a shared component keeps its look until the components library changes it.
 - Groups are separated by space, never by lines: no dividers under titles or group headers, under every bar, or between every container.
-- A list of things, such as files, tasks or chats, has no frame, no line under its header and no lines between its rows, also when it has columns.
-  Its rows are 2rem tall, with a rounded background under the pointer and `--nol-space-half` between two backgrounds; the text never moves.
-- An open row and its details share one background.
-- A secondary action beside a text or in a header has no frame; where the icon is clear, it is an icon button with a tooltip.
-- What a person needs in order to act stays in view, such as the checkboxes of a list made for choosing; a calmer look never hides it.
 - The space above a group header is more than twice the space below it, so the label belongs to its own rows.
-- A table of text inside a document, such as one in a reply or on a documentation page, keeps its row lines; functional borders, code-header dividers and separators inside menus and toolbars stay.
+- A list of things, such as files, tasks or chats, has no frame, no line under its header and no lines between its rows, also when it has columns.
+  A one-line row is at least 2rem tall and grows with its text; menus, dropdowns and trees keep the components library's heights.
+- The row under the pointer gets the hover background with rounded corners, and a small gap keeps two neighboring backgrounds apart; its text doesn't move when the background appears.
+  A row opened in place keeps one hover background around itself and its details, also without the pointer.
+  Under forced colors an outline in system colors replaces each of these backgrounds.
+- A secondary action beside a text or in a list's header has no frame; where its icon is clear, it is an icon button with a tooltip.
+  Primary actions and a dialog's buttons keep their look, and a row's several actions stay in one menu.
+- What a person needs in order to act stays in view, such as the checkboxes of a list made for choosing; a calmer look never hides it.
+- Nothing says twice what is already visible, such as a spinner beside a running time; a status still has a sign or text beside its color.
+- Paths take the interface font; the code font is only for commands, code and output.
+- A table inside a document, such as one in a reply or on a documentation page, keeps its row lines; every other table follows the rule for lists.
+- Functional borders, such as those of fields, cards and overlays, code-header dividers and separators inside menus and toolbars stay.
 - Spacing comes from a small fixed scale of tokens; the components library's metrics table assigns geometry and radii, and components add no literal sizes of their own.
 - A fully round radius is only for circles and avatars.
 - Ordinary panels and content cards have no shadow; overlays such as menus, tooltips, dialogs and drag ghosts may.
@@ -67,6 +74,8 @@ Every edge lines up with something: text starts, control ends, field edges, bord
 
 ## Responsive layout
 
+- A dialog is only as tall as its content needs and never fills the window's whole height; its heading and buttons stay in view, and only its list or its long content scrolls.
+  In a window too low for that, the whole dialog scrolls.
 - Overlays fit inside the window with a margin; reduce preferred widths as needed, bound their height and scroll their content, keeping essential actions reachable.
 - A popup anchored to a control (menu, popover, select list, tooltip, search) closes when that control scrolls away, is removed or stops rendering.
 - Fields and selects shrink to their container; settings rows and dialog actions wrap or stack; errors wrap within their owner.
@@ -82,10 +91,10 @@ Every edge lines up with something: text starts, control ends, field edges, bord
 
 ## Growing lists
 
-- A list of things that arrive over time and are read in that order, such as a conversation, a feed, a log, or a list of plans or grants, shows its newest item at the bottom, in the same order everywhere.
+- A list of things that arrive over time and are read in that order, such as a conversation, a feed, a log, or a list of plans or grants, shows its newest item at the bottom, in the same order in every such list.
+  It opens scrolled to the end and follows new items while the person is at the end; once they scroll up, it keeps their place, and it follows again when they return to the end.
 - A list a person navigates or arranges, such as a list of chats or projects, is not covered by this rule.
-  Neither is a list that puts what runs now first, such as background tasks: what has finished follows below, newest first.
-- It opens scrolled to the end and follows new items while the person is at the end; once they scroll up, it keeps their place, and it follows again when they return to the end.
+- A list that puts what runs now first, such as background tasks, is not covered either: it opens at its top, and what has finished follows below, the one that finished last first.
 
 ## Interaction states
 
