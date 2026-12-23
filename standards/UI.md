@@ -45,6 +45,7 @@ Every edge lines up with something: text starts, control ends, field edges, bord
   An icon-only button is a square with no side padding.
 - The rows of a menu, list, tree or dropdown fill their column, with the same inset for every row; a row without an icon keeps the icon's space, so every label lines up.
 - Cells of a table row align on their first line's baseline, so text sits level with the labels of the row's buttons.
+- In a row whose text wraps, everything beside the text, such as an arrow, a time or a button, stays on the text's first line, where it is in a one-line row.
 - A table split into groups keeps one header row above them, and each column starts on the same edge in every group.
 - A popup opens aligned with its anchor's start or end edge.
 - A scrolling pane's scrollbar sits at the pane's own end edge: the scrolling area fills the pane, and the pane's padding goes inside it.
