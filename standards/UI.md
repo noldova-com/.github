@@ -51,9 +51,15 @@ Every edge lines up with something: text starts, control ends, field edges, bord
 
 ## Lines and space
 
+- **No lines is the default look.** Space, alignment and the background of the row under the pointer keep things apart, and a new or changed screen starts from that.
 - Groups are separated by space, never by lines: no dividers under titles or group headers, under every bar, or between every container.
+- A list of things, such as files, tasks or chats, has no frame, no line under its header and no lines between its rows, also when it has columns.
+  Its rows are 2rem tall, with a rounded background under the pointer and `--nol-space-half` between two backgrounds; the text never moves.
+- An open row and its details share one background.
+- A secondary action beside a text or in a header has no frame; where the icon is clear, it is an icon button with a tooltip.
+- What a person needs in order to act stays in view, such as the checkboxes of a list made for choosing; a calmer look never hides it.
 - The space above a group header is more than twice the space below it, so the label belongs to its own rows.
-- Tables keep their row lines; functional borders, code-header dividers and separators inside menus and toolbars stay.
+- A table of text inside a document, such as one in a reply or on a documentation page, keeps its row lines; functional borders, code-header dividers and separators inside menus and toolbars stay.
 - Spacing comes from a small fixed scale of tokens; the components library's metrics table assigns geometry and radii, and components add no literal sizes of their own.
 - A fully round radius is only for circles and avatars.
 - Ordinary panels and content cards have no shadow; overlays such as menus, tooltips, dialogs and drag ghosts may.
@@ -76,8 +82,9 @@ Every edge lines up with something: text starts, control ends, field edges, bord
 
 ## Growing lists
 
-- A list of things that arrive over time and are read in that order, such as a conversation, a feed, a log, or a list of plans, background tasks or grants, shows its newest item at the bottom, in the same order everywhere.
+- A list of things that arrive over time and are read in that order, such as a conversation, a feed, a log, or a list of plans or grants, shows its newest item at the bottom, in the same order everywhere.
 - A list a person navigates or arranges, such as a list of chats or projects, is not covered by this rule.
+  Neither is a list that puts what runs now first, such as background tasks: what has finished follows below, newest first.
 - It opens scrolled to the end and follows new items while the person is at the end; once they scroll up, it keeps their place, and it follows again when they return to the end.
 
 ## Interaction states
