@@ -197,6 +197,23 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
+      - name: Turn off Spotlight's indexing
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+        timeout-minutes: 1
+        continue-on-error: true
+        working-directory: ${{ runner.temp }}
+        run: |
+          # A new GitHub-hosted Mac indexes its disk while the job runs, which takes processors from the build and the tests.
+          # A refusal only leaves the job slower, so it's a warning; an organization's own Mac keeps its indexing.
+          # The data volume is the one the job writes to.
+          sudo -n mdutil -a -i off || echo "::warning::mdutil refused to turn off Spotlight's indexing."
+          status=$(mdutil -s /System/Volumes/Data 2>&1) || true
+          if [[ "$status" == *"Indexing disabled."* || "$status" == *"Indexing and searching disabled."* ]]; then
+            echo "Spotlight's indexing is off."
+          else
+            echo "::warning::Spotlight's indexing is still on: ${status//$'\n'/ }"
+          fi
+
       - name: Move the checkout, npm's temporary files and its cache off the system disk
         uses: noldova-com/.github/.github/actions/dev-drive@7401b2fefb83a7df48cae44b5116ed15b0febadf # v2.60.1
         with:
