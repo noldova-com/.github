@@ -205,9 +205,10 @@ jobs:
         run: |
           # A new GitHub-hosted Mac indexes its disk while the job runs, which takes processors from the build and the tests.
           # A refusal only leaves the job slower, so it's a warning; an organization's own Mac keeps its indexing.
+          # The data volume is the one the job writes to.
           sudo -n mdutil -a -i off || echo "::warning::mdutil refused to turn off Spotlight's indexing."
-          status=$(mdutil -s / 2>&1) || true
-          if [[ "$status" == *"Indexing disabled"* ]]; then
+          status=$(mdutil -s /System/Volumes/Data 2>&1) || true
+          if [[ "$status" == *"Indexing disabled."* || "$status" == *"Indexing and searching disabled."* ]]; then
             echo "Spotlight's indexing is off."
           else
             echo "::warning::Spotlight's indexing is still on: ${status//$'\n'/ }"
