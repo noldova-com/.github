@@ -46,7 +46,7 @@ public override readonly name: string = "ArgumentException";
   Fields of one group have no blank line between them; one blank line separates groups and every other member.
   Enum members have no blank lines between them, and the last member has no trailing comma.
   Unlike other members, declarations without a body (an interface's members, an abstract class's abstract members) have no blank line between them; one blank line separates logical groups, such as properties from methods, and comes before a member that has a doc comment.
-- Product code releases what it holds in a `finally`, with `[Symbol.dispose]()`, not with a `using` or `await using` declaration, while the build's target lacks them.
+- Product code releases what it holds in a `finally`, with `[Symbol.dispose]()` or an awaited `[Symbol.asyncDispose]()`, not with a `using` or `await using` declaration, while the build's target lacks them.
   The compiler then writes helper functions into the file, and their branches that never run count as the file's own uncovered code.
   Tests may use both.
 
