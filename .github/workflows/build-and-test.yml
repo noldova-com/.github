@@ -34,7 +34,7 @@ on:
         type: string
         default: ''
       separate-test:
-        description: Runs the repository's npm run test:<name> in a Linux x64 job of its own, such as docs, and gives each target's tests NOLDOVA_SEPARATE_TEST=<name>, so that its npm run test leaves that part out
+        description: Runs the repository's npm run test:<name> in a Linux x64 job of its own, such as docs, and gives each target's build and tests NOLDOVA_SEPARATE_TEST=<name>, so that its npm run build and npm run test leave that part out
         type: string
         default: ''
       separate-test-report:
@@ -432,6 +432,7 @@ jobs:
 
       - name: Build the packages
         env:
+          NOLDOVA_SEPARATE_TEST: ${{ inputs.separate-test }}
           SHARD: ${{ matrix.parts > 1 && format('--shard={0}/{1}', matrix.part, matrix.parts) || '' }}
         run: npm run build
 
@@ -577,6 +578,7 @@ jobs:
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: core.longpaths
           GIT_CONFIG_VALUE_0: 'true'
+          NOLDOVA_SEPARATE_TEST: ${{ inputs.separate-test }}
         run: pipelines reproducible _packages
 
       - name: Check the archives as the release does
