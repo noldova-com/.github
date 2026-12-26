@@ -37,6 +37,10 @@ on:
         description: Runs the repository's npm run test:<name> in a Linux x64 job of its own, such as docs, and gives each target's build and tests NOLDOVA_SEPARATE_TEST=<name>, so that its npm run build and npm run test leave that part out
         type: string
         default: ''
+      separate-test-elsewhere:
+        description: Whether the caller runs the separate test in jobs of its own, such as in parts, so this workflow skips its "Separate test" job and still gives each target's build and tests NOLDOVA_SEPARATE_TEST; the caller's own required check must then need those jobs, since nothing here notices when the test never ran or failed; it needs separate-test and refuses separate-test-report
+        type: boolean
+        default: false
       separate-test-report:
         description: What the separate test's job keeps when the test fails or is cancelled, such as by the job's time limit, as the actions/upload-artifact path takes it, relative to the checkout, such as _build/docs, or several folders and files on lines of their own, hidden files included, so it names nothing that holds a secret; it needs separate-test
         type: string
@@ -139,7 +143,7 @@ jobs:
   plan:
     name: Plan the parts
     needs: versions
-    if: inputs.shards != '' || inputs.separate-test != '' || inputs.shard-outputs != '' || inputs.separate-test-report != '' || inputs.end-to-end-shards != '' || inputs.end-to-end-targets != 'linux-x64' || inputs.test-targets != '' || inputs.test-times
+    if: inputs.shards != '' || inputs.separate-test != '' || inputs.separate-test-elsewhere || inputs.shard-outputs != '' || inputs.separate-test-report != '' || inputs.end-to-end-shards != '' || inputs.end-to-end-targets != 'linux-x64' || inputs.test-targets != '' || inputs.test-times
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
     timeout-minutes: 5
     permissions: {}
@@ -156,6 +160,7 @@ jobs:
           SHARDS: ${{ inputs.shards }}
           SHARD_OUTPUTS: ${{ inputs.shard-outputs }}
           SEPARATE_TEST: ${{ inputs.separate-test }}
+          SEPARATE_TEST_ELSEWHERE: ${{ inputs.separate-test-elsewhere }}
           SEPARATE_TEST_REPORT: ${{ inputs.separate-test-report }}
           END_TO_END: ${{ inputs.end-to-end }}
           END_TO_END_SHARDS: ${{ inputs.end-to-end-shards }}
@@ -174,6 +179,14 @@ jobs:
           fi
           if [ -n "$SEPARATE_TEST_REPORT" ] && [ -z "$SEPARATE_TEST" ]; then
             echo "::error::separate-test-report names what the separate test's job keeps when its test fails, so it needs separate-test."
+            exit 1
+          fi
+          if [ "$SEPARATE_TEST_ELSEWHERE" = true ] && [ -z "$SEPARATE_TEST" ]; then
+            echo "::error::separate-test-elsewhere says the caller runs the separate test itself, so it needs separate-test."
+            exit 1
+          fi
+          if [ "$SEPARATE_TEST_ELSEWHERE" = true ] && [ -n "$SEPARATE_TEST_REPORT" ]; then
+            echo "::error::separate-test-report names what the Separate test job keeps, and separate-test-elsewhere skips that job, so set only one of them."
             exit 1
           fi
           if [ -n "$END_TO_END_SHARDS" ] && [ -z "$END_TO_END" ]; then
@@ -684,7 +697,7 @@ jobs:
   separate-test:
     name: Separate test
     needs: [versions, plan]
-    if: ${{ !cancelled() && inputs.separate-test != '' && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && inputs.separate-test != '' && !inputs.separate-test-elsewhere && needs.plan.result == 'success' }}
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
@@ -1148,8 +1161,9 @@ jobs:
           SEPARATE_RESULT: ${{ needs.separate-test.result }}
           MERGE_RESULT: ${{ needs.merge-parts.result }}
           END_TO_END_RESULT: ${{ needs.end-to-end.result }}
-          PLANNED: ${{ inputs.shards != '' || inputs.separate-test != '' || inputs.shard-outputs != '' || inputs.separate-test-report != '' || inputs.end-to-end-shards != '' || inputs.end-to-end-targets != 'linux-x64' || inputs.test-targets != '' || inputs.test-times }}
+          PLANNED: ${{ inputs.shards != '' || inputs.separate-test != '' || inputs.separate-test-elsewhere || inputs.shard-outputs != '' || inputs.separate-test-report != '' || inputs.end-to-end-shards != '' || inputs.end-to-end-targets != 'linux-x64' || inputs.test-targets != '' || inputs.test-times }}
           SEPARATE: ${{ inputs.separate-test != '' }}
+          SEPARATE_EXPECTED: ${{ inputs.separate-test-elsewhere && 'skipped' || 'success' }}
           MERGED: ${{ inputs.shard-outputs != '' }}
           END_TO_END: ${{ inputs.end-to-end != '' }}
         run: |
@@ -1158,6 +1172,6 @@ jobs:
           test "$RESULT" = success
           if [ "$PLANNED" = true ]; then test "$PLAN_RESULT" = success; fi
           if [ "$SHAPES" = true ]; then test "$SHAPES_RESULT" = success; fi
-          if [ "$SEPARATE" = true ]; then test "$SEPARATE_RESULT" = success; fi
+          if [ "$SEPARATE" = true ]; then test "$SEPARATE_RESULT" = "$SEPARATE_EXPECTED"; fi
           if [ "$MERGED" = true ]; then test "$MERGE_RESULT" = success; fi
           if [ "$END_TO_END" = true ]; then test "$END_TO_END_RESULT" = success; fi
