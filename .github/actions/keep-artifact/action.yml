@@ -1,0 +1,49 @@
+name: Keep an artifact, also after a lost connection
+description: >-
+  Uploads files as an artifact with actions/upload-artifact. When that fails, waits until the artifact service's name resolves, for at most
+  10 minutes, says what the machine can still reach, repairs a GitHub-hosted Mac's DNS where that can help, and uploads once more.
+  Needs Node.js on the PATH.
+inputs:
+  name:
+    description: The artifact's name.
+    required: true
+  path:
+    description: The files to keep, as actions/upload-artifact takes them.
+    required: true
+  retention-days:
+    description: How many days the artifact is kept; the repository's own setting when empty.
+    default: ''
+  include-hidden-files:
+    description: Whether hidden files are kept too.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Upload the artifact
+      id: upload
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: error
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+        overwrite: true
+        retention-days: ${{ inputs.retention-days }}
+
+    # With no files to keep, the name resolves at once and the second upload fails with its own message.
+    - name: Wait until the artifact service's name resolves
+      if: steps.upload.outcome == 'failure'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/wait-for-service.mjs"
+
+    - name: Upload the artifact once more
+      if: steps.upload.outcome == 'failure'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: error
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+        overwrite: true
+        retention-days: ${{ inputs.retention-days }}

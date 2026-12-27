@@ -1,0 +1,136 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Keep artifact test
+
+# Runs the keep-artifact action on Linux, Windows and macOS: files kept at once and read back, and no files, which fails. Then its wait on
+# Linux and on both of GitHub's Macs with DNS really broken: DNS servers that don't answer, which a Mac repairs by itself and Linux waits out;
+# no network at all for a while; and no DNS until the limit, which fails and says what the machine reaches.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/actions/keep-artifact/**
+      - .github/workflows/keep-artifact-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Keep artifact test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15, macos-15-intel]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write files to keep
+        run: |
+          mkdir -p _build/kept _build/empty
+          echo shown > _build/kept/shown.txt
+          echo hidden > _build/kept/.hidden
+
+      - name: Keep them
+        uses: ./.github/actions/keep-artifact
+        with:
+          name: keep-artifact-test-${{ matrix.os }}
+          path: _build/kept
+          include-hidden-files: true
+          retention-days: 1
+
+      - name: Read them back
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: keep-artifact-test-${{ matrix.os }}
+          path: _build/back
+
+      - name: Compare them
+        run: diff -r _build/kept _build/back
+
+      - name: Keep nothing
+        id: nothing
+        continue-on-error: true
+        uses: ./.github/actions/keep-artifact
+        with:
+          name: keep-artifact-test-nothing-${{ matrix.os }}
+          path: _build/empty
+
+      - name: Check that keeping nothing fails
+        env:
+          OUTCOME: ${{ steps.nothing.outcome }}
+        run: test "$OUTCOME" = failure
+
+      - name: Refuse a limit that isn't whole seconds
+        run: |
+          status=0
+          ARTIFACT_WAIT_LIMIT=ten node .github/actions/keep-artifact/wait-for-service.mjs || status=$?
+          test "$status" -eq 2
+
+      # 192.0.2.1 is an address for documentation, which nothing answers.
+      - name: Break the DNS servers
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            card=$(route -n get default | awk '/interface/{print $2}')
+            port=$(networksetup -listallhardwareports | awk -v card="$card" '/^Hardware Port: /{sub(/^Hardware Port: /, ""); port=$0} $0=="Device: " card{print port}')
+            sudo networksetup -setdnsservers "$port" 192.0.2.1
+            sudo dscacheutil -flushcache
+            sudo killall -HUP mDNSResponder
+          else
+            sudo cp --remove-destination "$(readlink -f /etc/resolv.conf)" "$RUNNER_TEMP/resolv.conf"
+            printf 'nameserver 192.0.2.1\n' > "$RUNNER_TEMP/broken.conf"
+            sudo cp --remove-destination "$RUNNER_TEMP/broken.conf" /etc/resolv.conf
+          fi
+
+      - name: Say what works when the limit is reached
+        if: runner.os != 'Windows'
+        run: |
+          status=0
+          output=$(ARTIFACT_WAIT_LIMIT=0 node .github/actions/keep-artifact/wait-for-service.mjs) || status=$?
+          echo "${output//::error::/}"
+          test "$status" -eq 1
+          grep -q "own DNS servers: 192.0.2.1 " <<<"$output"
+          grep -q "::error::.* still doesn't resolve" <<<"$output"
+
+      - name: Get past DNS servers that don't answer
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            (sleep 25; sudo cp "$RUNNER_TEMP/resolv.conf" /etc/resolv.conf) &
+          fi
+          output=$(ARTIFACT_WAIT_LIMIT=180 node .github/actions/keep-artifact/wait-for-service.mjs)
+          echo "$output"
+          grep -q "resolves after" <<<"$output"
+          if [ "$RUNNER_OS" = macOS ]; then
+            grep -q "Named the DNS servers 1.1.1.1 and 8.8.8.8" <<<"$output"
+          elif grep -q "Named the DNS servers" <<<"$output"; then
+            echo "::error::The wait changed a Linux machine's DNS servers."
+            exit 1
+          fi
+
+      - name: Wait out a network that is gone
+        if: runner.os == 'macOS'
+        run: |
+          printf 'block drop out quick proto { tcp udp } to any port { 53 443 }\n' | sudo pfctl -q -E -f - || true
+          sudo dscacheutil -flushcache
+          sudo killall -HUP mDNSResponder
+          (sleep 50; sudo pfctl -q -d) &
+          output=$(ARTIFACT_WAIT_LIMIT=240 node .github/actions/keep-artifact/wait-for-service.mjs)
+          echo "$output"
+          grep -q "by its address: no answer" <<<"$output"
+          grep -q "Asked for a new network lease" <<<"$output"
+          grep -q "resolves after" <<<"$output"

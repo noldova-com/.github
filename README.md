@@ -27,6 +27,8 @@ GitHub uses them for every repository of the organization that has no copy of it
 | [.github/workflows/npm-retry-test.yml](.github/workflows/npm-retry-test.yml) | This repository's own test of `npm-retry`, against a stand-in npm on Linux, Windows and macOS |
 | [.github/actions/node-setup/](.github/actions/node-setup) | The shared action that sets up Node.js and checks that it is there, and sets it up once more when `actions/setup-node` passed without it |
 | [.github/workflows/node-setup-test.yml](.github/workflows/node-setup-test.yml) | This repository's own test of `node-setup`, against a stand-in for `actions/setup-node` on Linux, Windows and macOS |
+| [.github/actions/keep-artifact/](.github/actions/keep-artifact) | The shared action that keeps files as an artifact, and waits, repairs a hosted Mac's DNS and uploads once more when the machine lost its connection |
+| [.github/workflows/keep-artifact-test.yml](.github/workflows/keep-artifact-test.yml) | This repository's own test of `keep-artifact`, on Linux, Windows and both of GitHub's Macs, with DNS and the network really broken |
 | [.github/workflows/versions.yml](.github/workflows/versions.yml) | The Node and npm versions and the runners the shared workflows use, in one place |
 
 A repository runs the shared check from its own workflow, `.github/workflows/require-linked-issue.yml`:
@@ -135,6 +137,11 @@ jobs:
   Then it runs setup-node once more, and fails when the asked version still isn't there; a setup-node that fails ends it at once.
   "Check the toolchain" and "Verify the toolchain" stay as they are, and check npm's version too.
   The action is tested by [.github/workflows/node-setup-test.yml](.github/workflows/node-setup-test.yml) on every pull request that changes either.
+- The shared action `.github/actions/keep-artifact` keeps files as an artifact with `actions/upload-artifact`, for a job whose tests have passed and whose result another job needs. Any workflow can use it, pinned by SHA, with `name`, `path`, `retention-days` and `include-hidden-files`.
+  When the upload fails, it waits until the artifact service's name resolves, looking it up every 5 seconds for at most 10 minutes, and uploads once more; with no files to keep, it fails at once. A hosted runner, mostly GitHub's Intel Macs, can lose its connection for minutes: one outage outlasted a wait of 5 minutes and was over about a minute later.
+  While the name doesn't resolve, the log says every 30 seconds what the machine reaches: another name, its own DNS servers, two other ones, and an address without a name.
+  On a GitHub-hosted Mac alone it then does what fits: it clears the DNS cache and, when only the Mac's own DNS servers don't answer, names 1.1.1.1 and 8.8.8.8, or asks for a new network lease when nothing answers. It changes nothing on any other machine, or when another name resolves.
+  The action is tested by [.github/workflows/keep-artifact-test.yml](.github/workflows/keep-artifact-test.yml) on every pull request that changes either.
 - Every npm install the shared workflows' own steps run goes through `npm-retry`, from the shared action `.github/actions/npm-retry` pinned by SHA: the pipelines tool's install in a target's job, "Separate test" and "End-to-end test", and in propose-pins, release-npm, relock-dependent and update-dependents; the release tool's; and `npm ci` in release-npm's build, relock-dependent and flake-proof.
   docs-image puts `npm-retry` on the PATH for its caller's `build` command, which runs it only where that command says `npm-retry ci`.
   The npm commands the pipelines tool runs itself, such as its relock, update-dependents' lock and its build step's install, don't go through it yet (noldova-com/tools#83).

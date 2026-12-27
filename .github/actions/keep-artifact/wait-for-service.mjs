@@ -1,0 +1,124 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// Waits until the artifact service's name resolves, looking it up every 5 seconds. While it doesn't, says every 30 seconds what the machine can
+// still reach and, on a GitHub-hosted Mac alone, does what fits that: clears the DNS cache and names other DNS servers when only its own don't
+// answer, and asks for a new network lease when nothing is reachable. It changes nothing when another name resolves, since then the service's
+// own name is what fails, and nothing on any other machine.
+// ARTIFACT_WAIT_LIMIT, whole seconds, replaces the limit of 600.
+import { execFile } from "node:child_process";
+import { Resolver, getServers } from "node:dns";
+import { connect } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
+
+// The host of ACTIONS_RESULTS_URL, which the runner gives actions alone, not run steps.
+const service = "results-receiver.actions.githubusercontent.com";
+const otherName = "github.com";
+const otherServers = ["1.1.1.1", "8.8.8.8"];
+const limit = Number(process.env.ARTIFACT_WAIT_LIMIT ?? 600);
+if (!Number.isSafeInteger(limit) || limit < 0) {
+  console.log("::error::ARTIFACT_WAIT_LIMIT must be whole seconds.");
+  process.exit(2);
+}
+const repairs = process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.platform === "darwin";
+
+const start = Date.now();
+const seconds = () => Math.round((Date.now() - start) / 1000);
+
+const run = (command, args, timeout) =>
+  new Promise((resolve) => {
+    execFile(command, args, { timeout, killSignal: "SIGKILL" }, (error, stdout, stderr) => resolve({ ok: !error, output: `${stdout}${stderr}`.trim() }));
+  });
+
+// The system's own lookup, which the upload uses, in a process of its own: it can hang for 30 seconds, and would keep this one from ending.
+const lookup = async (name) => {
+  const script = 'require("node:dns").lookup(process.argv[1], (error) => { console.log(error?.code ?? ""); process.exit(error ? 1 : 0); })';
+  const { ok, output } = await run(process.execPath, ["-e", script, name], 10_000);
+  return { ok, answer: ok ? "resolves" : output || "no answer" };
+};
+
+const ask = (server) =>
+  new Promise((resolve) => {
+    const resolver = new Resolver({ timeout: 4000, tries: 1 });
+    try {
+      resolver.setServers([server]);
+    } catch {
+      resolve({ ok: false, answer: "not a usable address" });
+      return;
+    }
+    resolver.resolve4(service, (error) => resolve({ ok: !error, answer: error ? error.code : "answers" }));
+  });
+
+const reach = (address) =>
+  new Promise((resolve) => {
+    const socket = connect({ host: address, port: 443, timeout: 5000 });
+    const end = (ok, answer) => {
+      socket.destroy();
+      resolve({ ok, answer });
+    };
+    socket.once("connect", () => end(true, "connects"));
+    socket.once("timeout", () => end(false, "no answer"));
+    socket.once("error", (error) => end(false, error.code));
+  });
+
+const examine = async () => {
+  const own = getServers();
+  const [other, address, ownAnswers, otherAnswers] = await Promise.all([
+    lookup(otherName),
+    reach(otherServers[0]),
+    Promise.all(own.map(ask)),
+    Promise.all(otherServers.map(ask)),
+  ]);
+  const list = (servers, answers) => servers.map((server, index) => `${server} ${answers[index].answer}`).join(", ") || "none";
+  console.log(`After ${seconds()} s, ${service} doesn't resolve. What the machine reaches:`);
+  console.log(`  another name, ${otherName}: ${other.answer}`);
+  console.log(`  the machine's own DNS servers: ${list(own, ownAnswers)}`);
+  console.log(`  other DNS servers: ${list(otherServers, otherAnswers)}`);
+  console.log(`  a connection to ${otherServers[0]}, port 443, by its address: ${address.answer}`);
+  return { name: other.ok, address: address.ok, own: ownAnswers.some(({ ok }) => ok), others: otherAnswers.some(({ ok }) => ok) };
+};
+
+const macCard = async () => {
+  const card = /interface: (\S+)/.exec((await run("route", ["-n", "get", "default"], 5000)).output)?.[1] ?? "en0";
+  const ports = (await run("networksetup", ["-listallhardwareports"], 5000)).output;
+  return { card, port: new RegExp(`Hardware Port: (.+)\\nDevice: ${card}\\b`).exec(ports)?.[1] ?? "Ethernet" };
+};
+
+const done = new Set();
+const repair = async (found) => {
+  if (!repairs || found.name) return;
+  const { card, port } = await macCard();
+  const steps = [];
+  if (found.own || found.others) steps.push(["cleared the DNS cache", ["dscacheutil", "-flushcache"], ["killall", "-HUP", "mDNSResponder"]]);
+  if (!found.own && found.others) steps.push([`named the DNS servers ${otherServers.join(" and ")}`, ["networksetup", "-setdnsservers", port, ...otherServers]]);
+  if (!found.address && !found.others) steps.push(["asked for a new network lease", ["ipconfig", "set", card, "DHCP"]]);
+  for (const [name, ...commands] of steps) {
+    if (done.has(name)) continue;
+    done.add(name);
+    const results = [];
+    for (const command of commands) results.push(await run("sudo", ["-n", ...command], 15_000));
+    const failed = results.find(({ ok }) => !ok);
+    console.log(failed ? `  This Mac couldn't do it: ${name}: ${failed.output.split("\n")[0]}` : `  ${name[0].toUpperCase()}${name.slice(1)}.`);
+  }
+};
+
+let examined = -Infinity;
+while (!(await lookup(service)).ok) {
+  const last = seconds() >= limit;
+  if (last || seconds() - examined >= 30) {
+    examined = seconds();
+    const found = await examine();
+    if (last) {
+      console.log(`::error::${service} still doesn't resolve after ${seconds()} seconds, so the artifact isn't kept. The lines above say what the machine reaches.`);
+      process.exit(1);
+    }
+    await repair(found);
+  }
+  await sleep(5000);
+}
+console.log(`${service} resolves after ${seconds()} s${done.size > 0 ? `; this Mac before that: ${[...done].join(", ")}` : ""}. Uploading once more.`);
