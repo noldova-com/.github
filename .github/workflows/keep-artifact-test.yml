@@ -8,7 +8,8 @@ name: Keep artifact test
 
 # Runs the keep-artifact action on Linux, Windows and macOS: files kept at once and read back, and no files, which fails. Then its wait on
 # Linux and on both of GitHub's Macs with DNS really broken: DNS servers that don't answer, which a Mac repairs by itself and Linux waits out;
-# no network at all for a while; and no DNS until the limit, which fails and says what the machine reaches.
+# no DNS until the limit, which fails and says what the machine reaches; and no network at all, which says that nothing answers. A Mac
+# keeps its network after a new lease.
 on:
   pull_request:
     branches: [main]
@@ -122,15 +123,28 @@ jobs:
             exit 1
           fi
 
-      - name: Wait out a network that is gone
-        if: runner.os == 'macOS'
-        timeout-minutes: 6
+      # Only the waiting program loses its network, since a Mac without one would lose its runner too.
+      - name: Say that nothing answers
+        if: runner.os != 'Windows'
         run: |
-          printf 'block drop out quick proto { tcp udp } to any port { 53 443 }\n' | sudo pfctl -q -E -f - || true
-          sudo dscacheutil -flushcache
-          sudo killall -HUP mDNSResponder
-          (sleep 50; sudo pfctl -q -d; sudo pfctl -q -F rules) &
-          output=$(ARTIFACT_WAIT_LIMIT=240 node .github/actions/keep-artifact/wait-for-service.mjs)
-          echo "$output"
-          grep -q "by its address: no answer" <<<"$output"
-          grep -q "resolves after" <<<"$output"
+          status=0
+          if [ "$RUNNER_OS" = macOS ]; then
+            output=$(ARTIFACT_WAIT_LIMIT=45 sandbox-exec -p '(version 1)(allow default)(deny network*)' node .github/actions/keep-artifact/wait-for-service.mjs) || status=$?
+          else
+            output=$(sudo ARTIFACT_WAIT_LIMIT=0 unshare --net "$(command -v node)" .github/actions/keep-artifact/wait-for-service.mjs) || status=$?
+          fi
+          echo "${output//::error::/}"
+          test "$status" -eq 1
+          if grep -qE ": (connects|resolves)|answers|Cleared|Named" <<<"$output"; then
+            echo "::error::The wait reached something, or changed the DNS settings, without a network."
+            exit 1
+          fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            grep -qE "asked for a new network lease|Asked for a new network lease" <<<"$output"
+          fi
+
+      - name: Ask a Mac for a new network lease
+        if: runner.os == 'macOS'
+        run: |
+          sudo ipconfig set "$(route -n get default | awk '/interface/{print $2}')" DHCP
+          ARTIFACT_WAIT_LIMIT=60 node .github/actions/keep-artifact/wait-for-service.mjs
