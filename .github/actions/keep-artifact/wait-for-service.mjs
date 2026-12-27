@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Waits until the artifact service's name resolves, looking it up every 5 seconds. While it doesn't, says every 30 seconds what the machine can
+// Waits until the artifact service's name resolves and the service takes a connection, trying every 5 seconds: a name can still resolve from the
+// machine's cache while its network is gone. Until then, says every 30 seconds what the machine can
 // still reach and, on a GitHub-hosted Mac alone, does what fits: when a DNS server answers, it clears the DNS cache, and names other DNS
-// servers when only its own don't; when nothing answers for 30 seconds, it asks once for a new network lease. It changes nothing when another
-// name resolves, since then the service's own name is what fails, and nothing on any other machine.
+// servers when only its own don't; when nothing answers for 30 seconds, it asks once for a new network lease. It leaves DNS alone when another
+// name resolves, since then the service's own name is what fails, and changes nothing on any other machine.
 // ARTIFACT_WAIT_LIMIT, whole seconds, replaces the limit of 600.
 import { execFile } from "node:child_process";
 import { Resolver, getServers } from "node:dns";
@@ -42,9 +43,9 @@ const run = (command, args, timeout) =>
 
 // The system's own lookup, which the upload uses, in a process of its own: it can hang for 30 seconds, and would keep this one from ending.
 const lookup = async (name) => {
-  const script = 'require("node:dns").lookup(process.argv[1], (error) => { console.log(error?.code ?? ""); process.exit(error ? 1 : 0); })';
+  const script = 'require("node:dns").lookup(process.argv[1], (error, address) => { console.log(error?.code ?? address); process.exit(error ? 1 : 0); })';
   const { ok, output } = await run(process.execPath, ["-e", script, name], 10_000);
-  return { ok, answer: ok ? "resolves" : output || "no answer" };
+  return { ok, address: output, answer: ok ? "resolves" : output || "no answer" };
 };
 
 const ask = (server) =>
@@ -71,7 +72,15 @@ const reach = (address) =>
     socket.once("error", (error) => end(false, error.code));
   });
 
-const examine = async () => {
+// What keeps the upload from working, or nothing.
+const missing = async () => {
+  const name = await lookup(service);
+  if (!name.ok) return `${service} doesn't resolve (${name.answer})`;
+  const connection = await reach(name.address);
+  return connection.ok ? undefined : `${service} resolves but takes no connection (${connection.answer})`;
+};
+
+const examine = async (problem) => {
   const own = getServers();
   const [other, address, ownAnswers, otherAnswers] = await Promise.all([
     lookup(otherName),
@@ -80,7 +89,7 @@ const examine = async () => {
     Promise.all(otherServers.map(ask)),
   ]);
   const list = (servers, answers) => servers.map((server, index) => `${server} ${answers[index].answer}`).join(", ") || "none";
-  console.log(`After ${seconds()} s, ${service} doesn't resolve. What the machine reaches:`);
+  console.log(`After ${seconds()} s, ${problem}. What the machine reaches:`);
   console.log(`  another name, ${otherName}: ${other.answer}`);
   console.log(`  the machine's own DNS servers: ${list(own, ownAnswers)}`);
   console.log(`  other DNS servers: ${list(otherServers, otherAnswers)}`);
@@ -96,12 +105,15 @@ const macNetwork = async () => {
 
 const done = new Set();
 const repair = async (found) => {
-  if (!repairs || found.name) return;
+  if (!repairs) return;
+  // Another name can resolve from the cache too, so it says nothing about a network where nothing answers.
+  const gone = !found.own && !found.others && !found.address;
+  if (found.name && !gone) return;
   const { card, port } = await macNetwork();
   const steps = [];
   if (found.own || found.others) steps.push(["cleared the DNS cache", ["dscacheutil", "-flushcache"], ["killall", "-HUP", "mDNSResponder"]]);
   if (!found.own && found.others) steps.push([`named the DNS servers ${otherServers.join(" and ")}`, ["networksetup", "-setdnsservers", port, ...otherServers]]);
-  if (!found.own && !found.others && !found.address && seconds() >= 30) steps.push(["asked for a new network lease", ["ipconfig", "set", card, "DHCP"]]);
+  if (gone && seconds() >= 30) steps.push(["asked for a new network lease", ["ipconfig", "set", card, "DHCP"]]);
   for (const [name, ...commands] of steps) {
     if (done.has(name)) continue;
     done.add(name);
@@ -113,17 +125,17 @@ const repair = async (found) => {
 };
 
 let examined = -Infinity;
-while (!(await lookup(service)).ok) {
+for (let problem = await missing(); problem; problem = await missing()) {
   const last = seconds() >= limit;
   if (last || seconds() - examined >= 30) {
     examined = seconds();
-    const found = await examine();
+    const found = await examine(problem);
     if (last) {
-      console.log(`::error::${service} still doesn't resolve after ${seconds()} seconds, so the artifact isn't kept. The lines above say what the machine reaches.`);
+      console.log(`::error::After ${seconds()} seconds, still: ${problem}, so the artifact isn't kept. The lines above say what the machine reaches.`);
       process.exit(1);
     }
     await repair(found);
   }
   await sleep(5000);
 }
-console.log(`${service} resolves after ${seconds()} s${done.size > 0 ? `; this Mac before that: ${[...done].join(", ")}` : ""}. Uploading once more.`);
+console.log(`${service} resolves and takes a connection after ${seconds()} s${done.size > 0 ? `; this Mac before that: ${[...done].join(", ")}` : ""}. Uploading once more.`);

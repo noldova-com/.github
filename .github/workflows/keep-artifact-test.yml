@@ -8,8 +8,8 @@ name: Keep artifact test
 
 # Runs the keep-artifact action on Linux, Windows and macOS: files kept at once and read back, and no files, which fails. Then its wait on
 # Linux and on both of GitHub's Macs with DNS really broken: DNS servers that don't answer, which a Mac repairs by itself and Linux waits out;
-# no DNS until the limit, which fails and says what the machine reaches; and no network at all, which says that nothing answers. A Mac
-# keeps its network after a new lease.
+# no DNS until the limit, which fails and says what the machine reaches; a name that resolves but takes no connection; and no network at all,
+# which says that nothing answers. A Mac keeps its network after a new lease, and one that isn't GitHub-hosted is left as it is.
 on:
   pull_request:
     branches: [main]
@@ -105,7 +105,33 @@ jobs:
           echo "${output//::error::/}"
           test "$status" -eq 1
           grep -q "own DNS servers: 192.0.2.1 " <<<"$output"
-          grep -q "::error::.* still doesn't resolve" <<<"$output"
+          grep -q "::error::After .* still: .* doesn't resolve" <<<"$output"
+
+      - name: Leave a Mac that isn't GitHub-hosted alone
+        if: runner.os == 'macOS'
+        run: |
+          status=0
+          output=$(RUNNER_ENVIRONMENT=self-hosted ARTIFACT_WAIT_LIMIT=25 node .github/actions/keep-artifact/wait-for-service.mjs) || status=$?
+          echo "${output//::error::/}"
+          test "$status" -eq 1
+          test "$(grep -c "What the machine reaches" <<<"$output")" -ge 2
+          if grep -qE "Cleared|Named|Asked|This Mac couldn't do it" <<<"$output"; then
+            echo "::error::The wait tried to repair a Mac that isn't GitHub-hosted."
+            exit 1
+          fi
+          scutil --dns | grep -q "nameserver\[0\] : 192.0.2.1"
+
+      # The hosts file still gives the name an address, which nothing answers, as a cached name does while the network is gone.
+      - name: Go on waiting for a name that resolves but takes no connection
+        if: runner.os != 'Windows'
+        run: |
+          echo "192.0.2.1 results-receiver.actions.githubusercontent.com" | sudo tee -a /etc/hosts
+          status=0
+          output=$(RUNNER_ENVIRONMENT=self-hosted ARTIFACT_WAIT_LIMIT=0 node .github/actions/keep-artifact/wait-for-service.mjs) || status=$?
+          echo "${output//::error::/}"
+          sudo sed -i.bak '/results-receiver.actions.githubusercontent.com/d' /etc/hosts
+          test "$status" -eq 1
+          grep -q "::error::After .* resolves but takes no connection" <<<"$output"
 
       - name: Get past DNS servers that don't answer
         if: runner.os != 'Windows'
@@ -115,7 +141,7 @@ jobs:
           fi
           output=$(ARTIFACT_WAIT_LIMIT=180 node .github/actions/keep-artifact/wait-for-service.mjs)
           echo "$output"
-          grep -q "resolves after" <<<"$output"
+          grep -q "resolves and takes a connection after" <<<"$output"
           if [ "$RUNNER_OS" = macOS ]; then
             grep -q "Named the DNS servers 1.1.1.1 and 8.8.8.8" <<<"$output"
           elif grep -q "Named the DNS servers" <<<"$output"; then
@@ -135,14 +161,14 @@ jobs:
           fi
           echo "${output//::error::/}"
           test "$status" -eq 1
-          if grep -qE ": (connects|resolves)|answers|Cleared|Named" <<<"$output"; then
+          if grep -qE ": (connects|resolves)|[0-9] answers|Cleared|Named" <<<"$output"; then
             echo "::error::The wait reached something, or changed the DNS settings, without a network."
             exit 1
           fi
           if [ "$RUNNER_OS" = macOS ]; then
             # The sandbox lets no program start sudo, so the lease isn't asked for and the wait goes on to its limit.
             grep -q "This Mac couldn't do it: asked for a new network lease" <<<"$output"
-            grep -q "still doesn't resolve after" <<<"$output"
+            grep -q "::error::After .* still: .* doesn't resolve" <<<"$output"
           fi
 
       - name: Ask a Mac for a new network lease

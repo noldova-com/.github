@@ -1,6 +1,6 @@
 name: Keep an artifact, also after a lost connection
 description: >-
-  Uploads files as an artifact with actions/upload-artifact. When that fails, waits until the artifact service's name resolves, for at most
+  Uploads files as an artifact with actions/upload-artifact. When that fails, waits until the artifact service's name resolves and it takes a connection, for at most
   10 minutes, says what the machine can still reach, repairs a GitHub-hosted Mac's DNS where that can help, and uploads once more.
   Needs Node.js on the PATH.
 inputs:
@@ -31,8 +31,8 @@ runs:
         overwrite: true
         retention-days: ${{ inputs.retention-days }}
 
-    # With no files to keep, the name resolves at once and the second upload fails with its own message.
-    - name: Wait until the artifact service's name resolves
+    # With no files to keep, the service is reached at once and the second upload fails with its own message.
+    - name: Wait until the artifact service can be reached
       if: steps.upload.outcome == 'failure'
       shell: bash
       run: node "$GITHUB_ACTION_PATH/wait-for-service.mjs"
