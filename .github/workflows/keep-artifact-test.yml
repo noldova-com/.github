@@ -124,13 +124,13 @@ jobs:
 
       - name: Wait out a network that is gone
         if: runner.os == 'macOS'
+        timeout-minutes: 6
         run: |
           printf 'block drop out quick proto { tcp udp } to any port { 53 443 }\n' | sudo pfctl -q -E -f - || true
           sudo dscacheutil -flushcache
           sudo killall -HUP mDNSResponder
-          (sleep 50; sudo pfctl -q -d) &
+          (sleep 50; sudo pfctl -q -d; sudo pfctl -q -F rules) &
           output=$(ARTIFACT_WAIT_LIMIT=240 node .github/actions/keep-artifact/wait-for-service.mjs)
           echo "$output"
           grep -q "by its address: no answer" <<<"$output"
-          grep -q "Asked for a new network lease" <<<"$output"
           grep -q "resolves after" <<<"$output"

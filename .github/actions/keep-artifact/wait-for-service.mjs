@@ -7,9 +7,9 @@
  */
 
 // Waits until the artifact service's name resolves, looking it up every 5 seconds. While it doesn't, says every 30 seconds what the machine can
-// still reach and, on a GitHub-hosted Mac alone, does what fits that: clears the DNS cache and names other DNS servers when only its own don't
-// answer, and asks for a new network lease when nothing is reachable. It changes nothing when another name resolves, since then the service's
-// own name is what fails, and nothing on any other machine.
+// still reach and, on a GitHub-hosted Mac alone, clears the DNS cache when a DNS server answers, and names other DNS servers when only its own
+// don't. It changes nothing when another name resolves, since then the service's own name is what fails, when no DNS server answers, since then
+// only waiting is left, and nothing on any other machine.
 // ARTIFACT_WAIT_LIMIT, whole seconds, replaces the limit of 600.
 import { execFile } from "node:child_process";
 import { Resolver, getServers } from "node:dns";
@@ -80,23 +80,20 @@ const examine = async () => {
   console.log(`  the machine's own DNS servers: ${list(own, ownAnswers)}`);
   console.log(`  other DNS servers: ${list(otherServers, otherAnswers)}`);
   console.log(`  a connection to ${otherServers[0]}, port 443, by its address: ${address.answer}`);
-  return { name: other.ok, address: address.ok, own: ownAnswers.some(({ ok }) => ok), others: otherAnswers.some(({ ok }) => ok) };
+  return { name: other.ok, own: ownAnswers.some(({ ok }) => ok), others: otherAnswers.some(({ ok }) => ok) };
 };
 
-const macCard = async () => {
+const macPort = async () => {
   const card = /interface: (\S+)/.exec((await run("route", ["-n", "get", "default"], 5000)).output)?.[1] ?? "en0";
   const ports = (await run("networksetup", ["-listallhardwareports"], 5000)).output;
-  return { card, port: new RegExp(`Hardware Port: (.+)\\nDevice: ${card}\\b`).exec(ports)?.[1] ?? "Ethernet" };
+  return new RegExp(`Hardware Port: (.+)\\nDevice: ${card}\\b`).exec(ports)?.[1] ?? "Ethernet";
 };
 
 const done = new Set();
 const repair = async (found) => {
-  if (!repairs || found.name) return;
-  const { card, port } = await macCard();
-  const steps = [];
-  if (found.own || found.others) steps.push(["cleared the DNS cache", ["dscacheutil", "-flushcache"], ["killall", "-HUP", "mDNSResponder"]]);
-  if (!found.own && found.others) steps.push([`named the DNS servers ${otherServers.join(" and ")}`, ["networksetup", "-setdnsservers", port, ...otherServers]]);
-  if (!found.address && !found.others) steps.push(["asked for a new network lease", ["ipconfig", "set", card, "DHCP"]]);
+  if (!repairs || found.name || !(found.own || found.others)) return;
+  const steps = [["cleared the DNS cache", ["dscacheutil", "-flushcache"], ["killall", "-HUP", "mDNSResponder"]]];
+  if (!found.own) steps.push([`named the DNS servers ${otherServers.join(" and ")}`, ["networksetup", "-setdnsservers", await macPort(), ...otherServers]]);
   for (const [name, ...commands] of steps) {
     if (done.has(name)) continue;
     done.add(name);
