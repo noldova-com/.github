@@ -1,0 +1,24 @@
+name: Trial of the hosted Macs' DNS
+
+on:
+  push:
+    branches: [netops/trial-hosted-mac-dns]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe ${{ matrix.n }} (${{ matrix.load }})
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+        load: [load, quiet]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node trial/probe.mjs 30 ${{ matrix.load }}
