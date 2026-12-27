@@ -140,7 +140,9 @@ jobs:
             exit 1
           fi
           if [ "$RUNNER_OS" = macOS ]; then
-            grep -qE "asked for a new network lease|Asked for a new network lease" <<<"$output"
+            # The sandbox lets no program start sudo, so the lease isn't asked for and the wait goes on to its limit.
+            grep -q "This Mac couldn't do it: asked for a new network lease" <<<"$output"
+            grep -q "still doesn't resolve after" <<<"$output"
           fi
 
       - name: Ask a Mac for a new network lease

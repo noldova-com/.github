@@ -30,9 +30,14 @@ const repairs = process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.pl
 const start = Date.now();
 const seconds = () => Math.round((Date.now() - start) / 1000);
 
+// A command that can't start counts as failed, as one that ends with an error does, so the wait goes on.
 const run = (command, args, timeout) =>
   new Promise((resolve) => {
-    execFile(command, args, { timeout, killSignal: "SIGKILL" }, (error, stdout, stderr) => resolve({ ok: !error, output: `${stdout}${stderr}`.trim() }));
+    try {
+      execFile(command, args, { timeout, killSignal: "SIGKILL" }, (error, stdout, stderr) => resolve({ ok: !error, output: `${stdout}${stderr}`.trim() }));
+    } catch (error) {
+      resolve({ ok: false, output: error.message });
+    }
   });
 
 // The system's own lookup, which the upload uses, in a process of its own: it can hang for 30 seconds, and would keep this one from ending.
