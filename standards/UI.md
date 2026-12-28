@@ -61,6 +61,8 @@ Every edge lines up with something: text starts, control ends, field edges, bord
 - The row under the pointer gets the hover background with corners of 0.25rem, `--nol-row-radius`, and a gap of 0.125rem, `--nol-row-gap`, keeps two neighboring backgrounds apart; its text doesn't move when the background appears.
   A row opened in place keeps one hover background around itself and its details, also without the pointer.
   Under forced colors an outline in system colors replaces each of these backgrounds.
+- **Nothing in a row moves or disappears** when the row is pointed at, focused or selected.
+  Buttons that show only then have an empty place of their own, the same on every row of the list, and the row's text, count and time keep theirs; a long text ends before that place.
 - A secondary action beside a text or in a list's header has no frame; where its icon is clear, it is an icon button with a tooltip.
   Primary actions and a dialog's buttons keep their look, and a row's several actions stay in one menu.
 - What a person needs in order to act stays in view, such as the checkboxes of a list made for choosing; a calmer look never hides it.
