@@ -680,8 +680,9 @@ jobs:
               cookie=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
               xauth -q add :0 . "$cookie"
               mkfifo "$KEYRING/display"
-              # Xvfb's own output, such as xkbcomp's warnings at each app's start, goes to a file beside the run's log, which the artifact keeps.
-              Xvfb -displayfd 3 -auth "$XAUTHORITY" -screen 0 1920x1080x24 -nolisten tcp 3> "$KEYRING/display" 2> "_build/flake-proof/run-$run-xvfb.log" &
+              # Xvfb's own output, such as xkbcomp's warnings, goes to a file beside the run's log, which the artifact keeps.
+              # Without -noreset, Xvfb starts anew each time its last client leaves, and an app that starts at that moment finds no display.
+              Xvfb -displayfd 3 -auth "$XAUTHORITY" -screen 0 1920x1080x24 -nolisten tcp -noreset 3> "$KEYRING/display" 2> "_build/flake-proof/run-$run-xvfb.log" &
               xvfb=$!
               display=
               read -r -t 30 display < "$KEYRING/display" || true
