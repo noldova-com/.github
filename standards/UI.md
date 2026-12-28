@@ -57,8 +57,8 @@ Every edge lines up with something: text starts, control ends, field edges, bord
 - Groups are separated by space, never by lines: no dividers under titles or group headers, under every bar, or between every container.
 - The space above a group header is more than twice the space below it, so the label belongs to its own rows.
 - A list of things, such as files, tasks or chats, has no frame, no line under its header and no lines between its rows, also when it has columns.
-  A one-line row is at least 2rem tall and grows with its text; menus, dropdowns and trees keep the components library's heights.
-- The row under the pointer gets the hover background with rounded corners, and a small gap keeps two neighboring backgrounds apart; its text doesn't move when the background appears.
+  A one-line row is 1.5rem high, `--nol-row-height`, in lists as in menus, dropdowns and trees, and grows with its text; a row with two lines of text is as high as they need.
+- The row under the pointer gets the hover background with corners of 0.25rem, `--nol-row-radius`, and a gap of 0.125rem, `--nol-row-gap`, keeps two neighboring backgrounds apart; its text doesn't move when the background appears.
   A row opened in place keeps one hover background around itself and its details, also without the pointer.
   Under forced colors an outline in system colors replaces each of these backgrounds.
 - A secondary action beside a text or in a list's header has no frame; where its icon is clear, it is an icon button with a tooltip.
