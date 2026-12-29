@@ -63,6 +63,8 @@ Every edge lines up with something: text starts, control ends, field edges, bord
   Under forced colors an outline in system colors replaces each of these backgrounds.
 - **Nothing in a row moves or disappears** when the row is pointed at, focused or selected.
   Buttons that show only then have an empty place of their own, the same on every row of the list, and the row's text, count and time keep theirs; a long text ends before that place.
+  One exception, where an own place would shorten the names too much: the row's own buttons may take the exact place of its counts or marks while the pointer or the keyboard focus is on it.
+  That place is never narrower than the buttons, so the row's name keeps its width and its cut, and no button ever covers a name.
 - A secondary action beside a text or in a list's header has no frame; where its icon is clear, it is an icon button with a tooltip.
   Primary actions and a dialog's buttons keep their look, and a row's several actions stay in one menu.
 - What a person needs in order to act stays in view, such as the checkboxes of a list made for choosing; a calmer look never hides it.
