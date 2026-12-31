@@ -172,6 +172,7 @@ jobs:
       contents: read
     outputs:
       systems: ${{ steps.plan.outputs.systems }}
+      programs: ${{ steps.plan.outputs.programs }}
     steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -193,7 +194,7 @@ jobs:
         with:
           node-version: ${{ needs.versions.outputs.node-version }}
 
-      - name: List the systems whose packages declare addons
+      - name: List the systems whose packages declare addons or programs
         id: plan
         run: |
           node --input-type=module <<'SCRIPT'
@@ -202,27 +203,33 @@ jobs:
 
           const manifests = execFileSync("git", ["ls-files", "-z", "--", ":(glob)src/**/package.json", ":(exclude,glob)src/**/tests/**"], { encoding: "utf8" }).split("\0").filter(t => t !== "");
           const declared = new Set();
+          const programs = [];
           let valid = true;
           for (const manifest of manifests) {
             const noldova = JSON.parse(readFileSync(manifest, "utf8")).noldova ?? {};
-            for (const key of ["posixAddons", "windowsAddons"]) {
-              const addons = noldova[key];
-              if (addons === undefined)
+            for (const key of ["posixAddons", "windowsAddons", "macosPrograms"]) {
+              const names = noldova[key];
+              if (names === undefined)
                 continue;
-              if (!Array.isArray(addons) || !addons.every(t => typeof t === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(t))) {
-                console.log(`::error::${manifest}: noldova.${key} must be a list of kebab-case addon names.`);
+              if (!Array.isArray(names) || !names.every(t => typeof t === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(t))) {
+                console.log(`::error::${manifest}: noldova.${key} must be a list of kebab-case names.`);
                 valid = false;
               }
-              else if (addons.length > 0)
+              else if (key === "macosPrograms" && names.length > 0)
+                programs.push({ folder: manifest.slice(0, -"/package.json".length), names: [...new Set(names)] });
+              else if (names.length > 0)
                 declared.add(key);
             }
           }
           if (!valid)
             process.exit(1);
           const systems = [...(declared.has("posixAddons") ? ["linux", "macos"] : []), ...(declared.has("windowsAddons") ? ["windows"] : [])];
+          if (programs.length && !systems.includes("macos"))
+            systems.push("macos");
+          appendFileSync(process.env.GITHUB_OUTPUT, `programs=${JSON.stringify(programs)}\n`);
           const output = JSON.stringify(systems.map(system => ({ system })));
           appendFileSync(process.env.GITHUB_OUTPUT, `systems=${output}\n`);
-          console.log(`The systems that build addons: ${output}`);
+          console.log(`The systems that build native files: ${output}`);
           SCRIPT
 
   addons:
@@ -335,6 +342,27 @@ jobs:
             done
           done
 
+      - name: Build the declared macOS programs
+        if: matrix.system == 'macos' && needs.plan.outputs.programs != '[]'
+        env:
+          PROGRAMS: ${{ needs.plan.outputs.programs }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import { execFileSync } from "node:child_process";
+          import { mkdirSync } from "node:fs";
+          import { join } from "node:path";
+
+          for (const { folder, names } of JSON.parse(process.env.PROGRAMS)) {
+            for (const [arch, cpu] of [["x64", "x86_64"], ["arm64", "arm64"]]) {
+              const out = join(process.env.RUNNER_TEMP, "addons", folder, "darwin-" + arch);
+              mkdirSync(out, { recursive: true });
+              for (const name of names)
+                execFileSync("xcrun", ["clang", "-arch", cpu, "-mmacosx-version-min=11.0", "-O2",
+                  join(folder, "src/native", name + ".c"), "-o", join(out, name)], { stdio: "inherit" });
+            }
+          }
+          SCRIPT
+
       - name: Keep the addons for the build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -413,6 +441,21 @@ jobs:
           path: ${{ runner.temp }}/addons
           merge-multiple: true
 
+      - name: Restore the programs' execute permissions after download
+        if: needs.plan.outputs.programs != '[]'
+        env:
+          PROGRAMS: ${{ needs.plan.outputs.programs }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import { chmodSync } from "node:fs";
+          import { join } from "node:path";
+
+          for (const { folder, names } of JSON.parse(process.env.PROGRAMS))
+            for (const target of ["darwin-x64", "darwin-arm64"])
+              for (const name of names)
+                chmodSync(join(process.env.RUNNER_TEMP, "addons", folder, target, name), 0o755);
+          SCRIPT
+
       - name: Build the packages
         env:
           RELEASE_ADDONS: ${{ runner.temp }}/addons
@@ -441,6 +484,36 @@ jobs:
             done
           done
           test "$missing" -eq 0
+
+      - name: Check the native programs in the finished archives
+        if: needs.plan.outputs.programs != '[]'
+        env:
+          PROGRAMS: ${{ needs.plan.outputs.programs }}
+        run: |
+          python3 - <<'SCRIPT'
+          import json, os, struct, tarfile
+          from pathlib import Path
+
+          targets = {"darwin-x64": 0x01000007, "darwin-arm64": 0x0100000c}
+          for package in json.loads(os.environ["PROGRAMS"]):
+              manifest = Path(package["folder"]) / "package.json"
+              name = json.loads(manifest.read_text())["name"].lstrip("@").replace("/", "-")
+              archive = Path("_packages") / f"{name}-{os.environ['RELEASE_VERSION']}.tgz"
+              expected = {f"package/native/{target}/{program}": cpu
+                          for target, cpu in targets.items() for program in package["names"]}
+              with tarfile.open(archive, "r:gz") as packed:
+                  files = [m for m in packed if m.name.startswith("package/native/") and
+                           not m.isdir() and not m.name.endswith(".node")]
+                  if sorted(m.name for m in files) != sorted(expected):
+                      raise SystemExit(f"{archive}: expected {sorted(expected)}, found {sorted(m.name for m in files)}")
+                  for entry in files:
+                      if not entry.isfile() or entry.mode & 0o111 != 0o111:
+                          raise SystemExit(f"{archive}: {entry.name} must be an executable file")
+                      header = packed.extractfile(entry).read(32)
+                      # Little-endian Mach-O 64, target CPU, any CPU subtype, MH_EXECUTE.
+                      if len(header) != 32 or struct.unpack_from("<II4xI", header) != (0xfeedfacf, expected[entry.name], 2):
+                          raise SystemExit(f"{archive}: {entry.name} is not a Mach-O executable for its target")
+          SCRIPT
 
       - name: Check the archives
         run: pipelines archive _packages "$RELEASE_VERSION" "$RELEASE_COMMIT" "$RELEASE_SCOPE"
