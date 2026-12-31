@@ -490,24 +490,42 @@ jobs:
         env:
           PROGRAMS: ${{ needs.plan.outputs.programs }}
         run: |
-          python3 - <<'SCRIPT'
+          python3 -I - <<'SCRIPT'
           import json, os, struct, tarfile
           from pathlib import Path
 
           targets = {"darwin-x64": 0x01000007, "darwin-arm64": 0x0100000c}
           for package in json.loads(os.environ["PROGRAMS"]):
               manifest = Path(package["folder"]) / "package.json"
-              name = json.loads(manifest.read_text())["name"].lstrip("@").replace("/", "-")
+              metadata = json.loads(manifest.read_text())
+              name = metadata["name"].lstrip("@").replace("/", "-")
               archive = Path("_packages") / f"{name}-{os.environ['RELEASE_VERSION']}.tgz"
               expected = {f"package/native/{target}/{program}": cpu
                           for target, cpu in targets.items() for program in package["names"]}
+              addons = {f"package/native/{target}/{addon}.node"
+                        for key, systems in [("posixAddons", [*targets, "linux-x64", "linux-arm64"]),
+                                             ("windowsAddons", ["win32-x64", "win32-arm64"])]
+                        for addon in metadata["noldova"].get(key, []) for target in systems}
               with tarfile.open(archive, "r:gz") as packed:
-                  files = [m for m in packed if m.name.startswith("package/native/") and
-                           not m.isdir() and not m.name.endswith(".node")]
-                  if sorted(m.name for m in files) != sorted(expected):
-                      raise SystemExit(f"{archive}: expected {sorted(expected)}, found {sorted(m.name for m in files)}")
+                  files = []
+                  for entry in packed:
+                      parts = entry.name.split("/")
+                      if parts[0] != "package" or any(part in ("", ".", "..") for part in parts[1:]) or "\\" in entry.name:
+                          raise SystemExit(f"{archive}: unexpected path {entry.name}")
+                      if entry.isdir():
+                          continue
+                      if len(parts) < 2 or not entry.isfile():
+                          raise SystemExit(f"{archive}: expected a file under package/, found {entry.name}")
+                      if entry.name.startswith("package/native/") or entry.name.endswith(".node"):
+                          files.append(entry)
+                  names = sorted(m.name for m in files)
+                  required = sorted(set(expected) | addons)
+                  if names != required:
+                      raise SystemExit(f"{archive}: expected {required}, found {names}")
                   for entry in files:
-                      if not entry.isfile() or entry.mode & 0o111 != 0o111:
+                      if entry.name in addons:
+                          continue
+                      if entry.mode & 0o111 != 0o111:
                           raise SystemExit(f"{archive}: {entry.name} must be an executable file")
                       header = packed.extractfile(entry).read(32)
                       # Little-endian Mach-O 64, target CPU, any CPU subtype, MH_EXECUTE.
