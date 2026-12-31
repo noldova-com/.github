@@ -32,6 +32,9 @@ It adds to [CODE.md](../CODE.md), [TESTING.md](../TESTING.md) and [SECURITY.md](
 - In a constructor, separate the checks (including `super`) from the assignments with one blank line; omit it when there are no checks.
 - Declaration merging and prototype additions are confined to the project's foundation packages, in `.extensions.ts` files, each package adding the members of its own subject, such as character tests in the text package.
   An extension works only on `this` and its parameters, adds no fields or hidden state, never uses declaration merging to carry state, and uses the facts its type's owner provides instead of finding them again.
+- A public or protected method, a constructor and an exported function name each parameter, also when the function is an arrow function or a public or protected field holds it: `createFrom(response: ServiceResponse<unknown>)`, not `createFrom({ info, status }: ServiceResponse<unknown>)`, so that a caller sees what to pass and its `@param` has a name.
+  Elsewhere, such as in a private method or an arrow function passed as an argument, the parameter list may take a value apart.
+  Existing code moves to this when a file is touched.
 - Each wire model has `toJson()`, returning explicitly typed plain JSON, and `static fromJson(value: unknown)`, which reads through a validating JSON reader.
 - In code that ships as minified JavaScript, each concrete exception sets `name` to its own class name, written out, because a minified build renames classes and the name is what a log shows:
 
