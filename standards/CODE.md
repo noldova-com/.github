@@ -185,7 +185,11 @@ Code that no input can reach is removed, not covered: needing a deliberately bro
 - Doc comments appear only in the handwritten public API declarations below.
 - Every public type, member and overload has original documentation sufficient for use without reading the implementation: each parameter, the result, the contractual failures, and examples of normal and boundary use.
   No invented contracts and no empty tags.
-- Examples compile or run during verification.
+- Every sentence of a comment or of API documentation says only what this code does, holds or checks; a line of code, a type or a test makes it true.
+  What this code asks of its caller is stated, such as copying a buffer before the callback returns.
+  A claim about what a caller, a service, a page or another package does is left out, never softened with "normally" or "usually".
+- A rule that callers depend on is kept by the code and proven by a test; otherwise the documentation doesn't state it.
+- Examples compile or run during verification, and a test checks each result an example shows.
 - Reference pages and editor help derive from the declarations with compiler-aware tooling, never text extraction or a second copy; private details are excluded.
 - Automated checks compare the declarations with the implementation; humans review meaning.
 

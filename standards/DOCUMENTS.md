@@ -42,6 +42,7 @@ A typical repository's owners:
 - Keep Proposed, Implemented and Verified apart.
   An accepted rule is not proof that it is built, and a built feature is not proof that it works.
   A verified claim names reproducible evidence and its scope; a passing build, correct behavior and coverage are different claims.
+- A document promises only what the product or the project itself keeps, as [CODE.md](CODE.md#comments-and-api-documentation) says for API documentation.
 - Keep useful invariants and compact diagrams, not duplicate API inventories or speculative designs.
 - State an unresolved boundary briefly, and resolve it before implementation that depends on it.
 - Issues and PRs hold scope, acceptance criteria, progress, findings and evidence.
