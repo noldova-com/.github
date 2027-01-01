@@ -187,8 +187,9 @@ Code that no input can reach is removed, not covered: needing a deliberately bro
   No invented contracts and no empty tags.
 - API documentation is written in standard technical English, as .NET's own reference is, with the established term for each concept: client, request, response, expired, permission.
   The first sentence says what the type or member does, such as "Authenticates requests by API key."
-  A made-up wording for an established term, such as "a program that sends a key of its own", is a defect even when it is true.
-- It says what a caller needs, once, and leaves out what the code doesn't do, unless a caller would expect it or misuse would be unsafe.
+  Replacing an established term with a description, such as "the program that calls" for the client, is a defect even when the sentence is true.
+- For each type, member and overload, it states only what a caller needs, without repetition.
+  It leaves out what the code doesn't do, unless a caller would expect it or misuse would be unsafe.
 - Every sentence of a comment or of API documentation is true of this code: a line of code, a type or a test makes it so.
   What this code asks of its caller is stated, such as copying a buffer before the callback returns.
   A claim about what a caller, a service, a page or another package does is left out, never softened with "normally" or "usually".
