@@ -121,7 +121,10 @@ src/noldova.example.shell/
 ## Formatting
 
 - Two-space indentation and semicolons.
-- Handwritten TypeScript prefers 160 columns as a soft signal, not a gate; a cohesive signature, indivisible string, pattern, URL or test input may exceed it.
+- Handwritten TypeScript prefers 160 columns as a soft signal, not a gate; an indivisible string, pattern, URL or test input may exceed it.
+- A call, a constructor or a signature that fits within 180 columns stays on one line, and only a longer one breaks over its parameters or arguments; a method chain and a logical expression follow their own rules below.
+  An argument that spans lines itself, such as an object or an arrow function with a body, keeps its own lines.
+  Existing code moves to this when a file is touched.
 - Omit braces around a control-flow body of exactly one statement; use them for several, and keep them where leaving them out would attach a following `else` to a nested `if`.
 - One blank line comes before a `return` that follows a block or another statement; a `return` that is the only statement of its body or `case` clause has none.
 - Name a single untyped arrow parameter `t` and omit its parentheses: `values.filter(t => t.isValid)`.
@@ -130,8 +133,11 @@ src/noldova.example.shell/
 
 ```ts
 public constructor(
-  name: string,
-  value: number) {
+  organizationName: string,
+  connectionTimeoutMilliseconds: number,
+  requestTimeoutMilliseconds: number,
+  maximumConcurrentRequests: number,
+  defaultHeaders: ReadonlyMap<string, string>) {
 }
 ```
 
