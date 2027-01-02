@@ -133,8 +133,11 @@ src/noldova.example.shell/
 
 ```ts
 public constructor(
-  name: string,
-  value: number) {
+  organizationName: string,
+  connectionTimeoutMilliseconds: number,
+  requestTimeoutMilliseconds: number,
+  maximumConcurrentRequests: number,
+  defaultHeaders: ReadonlyMap<string, string>) {
 }
 ```
 
